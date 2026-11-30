@@ -1195,4 +1195,4 @@ main > * { flex-shrink: 0; }
 .stage-body .leadline, .stage-body .lead { margin-left: auto; margin-right: auto; }
 .stage-body .row { justify-content: center; }
 .stage-body .card, .stage-body .field, .stage-body form, .stage-body details, .stage-body .notice, .stage-body .msg, .stage-body table, .stage-body ul, .stage-body ol, .stage-body .grid-2 { text-align: left; }
-.stage-body .where { margin-bottom: 6px; }
+.stage-body .where { margin-bottom: 14px; }

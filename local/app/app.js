@@ -1240,7 +1240,6 @@
   // A short note on each main screen until it is closed. Closing it is remembered on this computer.
   const TIPS = {
     home: '<b>Start here.</b> New to Cloak? Try the sample matter first.',
-    setup: '<b>One step at a time.</b> Press the dark button when you are ready.',
     review: '<b>Work through the amber tabs, then finish.</b> Nothing leaves until you export.',
     restore: '<b>Open the matter, then paste the draft.</b> It all happens on this computer.',
   };
