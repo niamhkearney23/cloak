@@ -264,6 +264,11 @@ const only = process.argv.slice(2);
     await page.click('#continue');
     await wait('#start');
     await shoot('setup-existing');
+    await page.click('#bar-settings');
+    await wait('#matter-settings');
+    await shoot('settings');
+    await page.click('#s-back');
+    await wait('#start');
     // A second run, on a real (not sample) matter, to see the first-run tip on the review screen.
     await page.click('#start');
     await wait('.tabs', 180000);
