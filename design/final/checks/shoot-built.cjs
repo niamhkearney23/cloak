@@ -65,7 +65,7 @@ const only = process.argv.slice(2);
     await wait('#go-cloak');
     await shoot('home-first-run');
     await page.click('[data-tip-close="home"]');
-    await shoot('home');
+    await page.waitForTimeout(4200); await shoot('home');
 
     // The sample matter.
     await page.click('#go-sample');

@@ -1176,3 +1176,22 @@ progress.thin { height: 4px; }
   .stage-body .msg::before { top: 8px; }
   .notice { padding: 12px 14px; font-size: 16px; }
 }
+
+/* ============================================================ CENTRED SCREENS
+   The welcome and the one-thing screens sit in the middle of the window, across and up and down.
+   Headings and sentences are centred; forms and lists stay left-aligned inside the centred column. */
+main { display: flex; flex-direction: column; }
+.home.welcome { width: 100%; margin-top: auto; margin-bottom: auto; text-align: center; }
+.welcome .lead { margin-left: auto; margin-right: auto; }
+.welcome .three { text-align: left; }
+.welcome .choices { justify-content: center; }
+.welcome .help-links, .welcome .signed, .welcome .quiet-links { justify-content: center; }
+.narrow.has-finish > .stage-body, .wide.has-finish > .stage-body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; }
+.stage-body > * { width: 100%; max-width: 640px; margin-left: auto; margin-right: auto; }
+.stage-body .pagehead { display: flex; flex-direction: column-reverse; align-items: center; gap: var(--sp-4); }
+.stage-body .pagehead > div { display: block; }
+.stage-body .pagehead .stepper { justify-content: center; }
+.stage-body .leadline, .stage-body .lead { margin-left: auto; margin-right: auto; }
+.stage-body .row { justify-content: center; }
+.stage-body .card, .stage-body .field, .stage-body form, .stage-body details, .stage-body .notice, .stage-body .msg, .stage-body table, .stage-body ul, .stage-body ol, .stage-body .grid-2 { text-align: left; }
+.stage-body .where { margin-bottom: 6px; }
