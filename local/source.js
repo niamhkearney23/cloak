@@ -152,18 +152,18 @@ const run = (cmd, args, options = {}) => new Promise((resolve, reject) => execFi
  * this computer. Looking at them does not download them; opening them does.
  * `detect` can be replaced (tests do).
  */
-export async function findStubs(folder, files, { platform = process.platform, detect = null } = {}) {
+export async function findStubs(folder, files, { platform = process.platform, detect = null, recurse = true } = {}) {
   if (detect) return new Set(await detect(folder, files));
   const stubs = new Set();
   try {
     if (platform === 'win32') {
       const quoted = folder.replace(/'/g, "''");
-      const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem -LiteralPath '${quoted}' -Recurse -File -Force -ErrorAction SilentlyContinue | ForEach-Object { '{0}|{1}' -f [int]$_.Attributes, $_.FullName }`;
+      const script = `[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ChildItem -LiteralPath '${quoted}' ${recurse ? '-Recurse ' : ''}-File -Force -ErrorAction SilentlyContinue | ForEach-Object { '{0}|{1}' -f [int]$_.Attributes, $_.FullName }`;
       for (const f of parseWindowsListing(await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]))) stubs.add(path.win32.normalize(f).toLowerCase());
       return new Set(files.filter((f) => stubs.has(path.win32.normalize(f).toLowerCase())));
     }
     if (platform === 'darwin') {
-      for (const f of parseMacListing(await run('find', [folder, '-type', 'f', '-exec', 'stat', '-f', '%f|%N', '{}', '+']))) stubs.add(f);
+      for (const f of parseMacListing(await run('find', [folder, ...(recurse ? [] : ['-maxdepth', '1']), '-type', 'f', '-exec', 'stat', '-f', '%f|%N', '{}', '+']))) stubs.add(f);
       return new Set(files.filter((f) => stubs.has(f)));
     }
   } catch {

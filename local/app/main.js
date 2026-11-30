@@ -89,15 +89,18 @@ const api = {
   },
 
   // Is a folder in iManage Drive, OneDrive or Google Drive?
-  inspectSource: async ({ folder, manual }) => {
-    const loc = await locate(folder, { manual: manual || null });
+  inspectSource: async ({ folder, files, manual }) => {
+    // For individual files, the first one found in a synced location is the one reported.
+    let loc = folder ? await locate(folder, { manual: manual || null }) : null;
+    for (const f of files || []) loc = loc || (await locate(f, { manual: manual || null }));
     return { location: loc && { label: loc.label, kind: loc.kind, root: loc.root, workspacePath: loc.relative, how: loc.how } };
   },
 
   // The matter folder and the cloaked copies may not sit in a synced folder.
-  checkLocation: async ({ dir, what, folder, manual }) => {
+  checkLocation: async ({ dir, what, folder, files, manual }) => {
     const source = folder ? await locate(folder, { manual: manual || null }) : null;
     await assertNotSynced(dir, what || 'That folder', { source });
+    for (const f of files || []) await assertNotSynced(dir, what || 'That folder', { source: await locate(f, { manual: manual || null }) });
     return {};
   },
 
@@ -105,6 +108,23 @@ const api = {
     if (testPicks) return testPicks.shift() ?? null;
     const r = await dialog.showOpenDialog(win, { title, defaultPath: firstRun.pickerStart(), properties: ['openDirectory', 'createDirectory'] });
     return r.canceled ? null : r.filePaths[0];
+  },
+
+  // Individual documents instead of a folder: the system's file chooser, several files at once. Only chosen, never opened here.
+  pickFiles: async ({ title }) => {
+    if (testPicks) { const p = testPicks.shift(); return Array.isArray(p) ? p : p ? [p] : []; }
+    const r = await dialog.showOpenDialog(win, { title, defaultPath: firstRun.pickerStart(), properties: ['openFile', 'multiSelections'] });
+    return r.canceled ? [] : r.filePaths;
+  },
+
+  // Something dropped on the window: one folder, or files. Looked at (is it a folder?), never opened.
+  classifyPaths: async ({ paths }) => {
+    const list = [...new Set((Array.isArray(paths) ? paths : []).filter((p) => typeof p === 'string' && path.isAbsolute(p)))];
+    const kinds = await Promise.all(list.map(async (p) => ({ p, dir: (await stat(p).catch(() => null))?.isDirectory() })));
+    const folders = kinds.filter((k) => k.dir).map((k) => k.p);
+    const files = kinds.filter((k) => k.dir === false).map((k) => k.p);
+    if (folders.length > 1 || (folders.length && files.length)) throw new Error('Drop one folder, or some files, but not both together. To add files to a folder, choose the folder first and add the files afterwards.');
+    return folders.length ? { folder: folders[0] } : { files };
   },
 
   inspectMatter: async ({ dir }) => {
@@ -157,13 +177,14 @@ const api = {
   },
   clearCache: async () => { await needMatter().clearCache(); return {}; },
 
-  cloak: async ({ folder, options, manualSource, setup }) => {
+  cloak: async ({ folder, files, options, manualSource, setup }) => {
     const m = needMatter();
     Object.assign(m.matter.options, options);
     // Who the client and the other parties are, and whether this is a test matter: kept in the encrypted matter key.
     if (setup) await m.setSetup(setup);
     const run = await m.cloakFolder({
-      folder,
+      folder: folder || null,
+      files: Array.isArray(files) ? files : null,
       manualSource: manualSource || null,
       onProgress: (p) => win?.webContents.send('progress', p),
       // Files still in the cloud are only downloaded if the person says so.

@@ -1,6 +1,6 @@
 # Cloak for the desktop (in progress)
 
-Cloaks a whole folder of documents on this computer. Nothing is sent anywhere:
+Cloaks a whole folder of documents, or individual files you choose (from one folder or several), on this computer. Nothing is sent anywhere:
 the code in this folder makes no network calls, and OCR runs locally with
 language data that ships with the app.
 
@@ -21,6 +21,7 @@ saying who reviewed them and who double-checked them, and when.
 - One name map for the whole folder, so the same person or number gets the
   same tag number in every file, including other spellings and short forms.
 - Dates, amounts and legal provisions are kept unless switched on.
+- **A folder or individual files.** On the welcome screen, "Or choose individual files" opens the system's file chooser (several files at once); files or a folder can also be dropped onto the window. Chosen files are read exactly like files in a folder. They are called by their file name; where two share a name, the name of the folder each sits in is put in front. After a run, "Add a document" on the review screen cloaks again with the same source plus the new files: the key, tags, file numbers and decisions stay. Cloaked copies are never written beside a chosen file.
 - Writes cloaked copies as text files to a new folder. Originals are only
   ever opened for reading.
 
