@@ -35,7 +35,7 @@
   };
   const withNextStep = (text, code) => (NEXT_STEP[code] ? `${text} ${NEXT_STEP[code](text)}` : text);
 
-  const state = { info: null, folder: null, matterDir: null, matter: null, options: { dates: false, amounts: false, provisions: false }, progress: new Map(), review: null, tab: 'unsure', filter: '', busy: false, exported: null, manualSource: '', location: null, recovery: null, showAll: false, client: '', others: '', testMatter: false, level: 'strict', afterOpen: null, showUndated: false, chrono: null, draft: '', docsFolder: null, restoreResult: null, check: null, checking: false, fileFilter: 'all', fileSearch: '', showAllFiles: false, matterExists: null, openTag: null, draftName: '' };
+  const state = { info: null, folder: null, matterDir: null, matter: null, options: { dates: false, amounts: false, provisions: false }, progress: new Map(), review: null, tab: 'unsure', filter: '', busy: false, exported: null, manualSource: '', location: null, recovery: null, showAll: false, client: '', others: '', testMatter: false, level: 'strict', afterOpen: null, showUndated: false, chrono: null, draft: '', docsFolder: null, restoreResult: null, check: null, checking: false, fileFilter: 'all', fileSearch: '', showAllFiles: false, matterExists: null, openTag: null, draftName: '', editPart: null, reviewTotal: null };
 
   // The top bar names the open matter, its level and whether it holds made-up test documents.
   // "Matter settings" in the bar: drawing a screen withdraws it, and each screen that can be come back to offers it
@@ -67,7 +67,18 @@
       return `<li class="${isDone ? 'done' : ''}"${n === at && !isDone ? ' aria-current="step"' : ''}><span class="dot" aria-hidden="true">${isDone ? '' : n}</span><span>${label}</span>${isDone ? '<span class="vh"> (done)</span>' : ''}${n === at && count ? `<span class="count">${esc(count)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
   }
-  const pageHead = (title, steps, meta = []) => `<div class="pagehead"><div><h1>${esc(title)}</h1>${meta.length ? `<div class="meta">${meta.map((m) => `<span>${m}</span>`).join('')}</div>` : ''}</div>${steps || ''}</div>`;
+  // Where am I, in words: "Step 2 of 5: Read." and what comes after. `n` is 1 to 5.
+  const stepLine = (n, label, next) => `<p class="where"><b>Step ${n} of 5: ${esc(label)}.</b>${next ? ` <span class="then">${esc(next)}</span>` : ''}</p>`;
+  // One short sentence under the heading: what to do on this screen.
+  const lead = (text) => `<p class="leadline">${text}</p>`;
+  // The longer explanation, closed until someone asks for it.
+  const whatIs = (html, label = 'What is this?') => `<details class="whatis"><summary>${esc(label)}</summary><div class="whatis-body">${html}</div></details>`;
+  // The bar at the foot of a screen: the reason the next step is blocked (or what happens next), then the buttons. The dark button is last.
+  const actionBar = (note, buttons) => `<div class="startbar actionbar"><div class="finish-note">${note}</div><div class="row">${buttons}</div></div>`;
+  // Heading block. `at` is { where, lead, what } and goes above, under and after the title.
+  const pageHead = (title, steps, meta = [], at = {}) => `<div class="pagehead"><div>${at.where || ''}<h1>${esc(title)}</h1>${at.lead ? lead(at.lead) : ''}${at.what ? whatIs(at.what) : ''}${meta.length ? `<div class="meta">${meta.map((m) => `<span>${m}</span>`).join('')}</div>` : ''}</div>${steps || ''}</div>`;
+  // A reason the dark button is locked, always written next to it.
+  const reason = (text) => `<span class="why-locked" role="status">${icon('lock')}${esc(text)}</span>`;
 
   // A question that needs a deliberate yes. Cancel is the default and has the focus.
   // Options: step (1 or 2 of 2), kind (a chip), ledger ([[label, value, isReal]]), leaves (what leaves the computer, in the dashed grammar),
@@ -141,7 +152,7 @@
         <p class="signed help-links">Signed in as <b>${esc(state.info.who)}</b><span class="sep"></span><button class="link" id="change-name" type="button">Change name</button><span class="sep"></span><button class="link" id="go-licence" type="button">Licence</button><span class="sep"></span><button class="link" data-help="how" type="button">How Cloak works</button><span class="sep"></span><button class="link" data-help="data" type="button">Your data</button><span class="sep"></span><button class="link" data-help="about" type="button">About</button></p>
       </div>
     </div>`);
-    on('#go-cloak', 'click', () => { state.afterOpen = null; setup(); });
+    on('#go-cloak', 'click', () => { state.afterOpen = null; state.editPart = null; setup(); });
     on('#go-restore', 'click', () => restoreStart());
     on('#change-name', 'click', () => nameScreen());
     on('#go-licence', 'click', () => licenceScreen());
@@ -149,62 +160,65 @@
 
   // ----------------------------------------------------------------- setup
 
-  // What is still missing before cloaking can start, as the bar at the foot of the setup screen says it.
+  // What is still missing before cloaking can start, in a few words, as the bar at the foot of the setup screen says it.
   function startNote() {
-    const missing = [];
-    if (!state.folder) missing.push('Choose the documents');
-    if (!state.matter) missing.push(!state.matterDir ? 'Choose the matter folder' : state.matterExists === false ? 'Create the matter' : 'Open the matter');
-    if (missing.length) return `<span class="finish-lead">Before you can start</span><div class="blockers">${missing.map((m) => `<span class="blocker">${esc(m)}</span>`).join('')}</div>`;
-    return '<span class="finish-lead">Ready to cloak</span><span>Nothing is saved or sent until you finish the review and export.</span>';
+    if (!state.folder) return reason('Choose the documents folder first');
+    if (!state.matter) return reason(!state.matterDir ? 'Choose the matter folder first' : state.matterExists === false ? 'Create the matter first' : 'Open the matter first');
+    return '<span class="finish-lead ready">Ready</span><span>Nothing is saved or sent until you export.</span>';
   }
+
+  // Which of the three parts is open: the first one not done, unless the person asked to change an earlier one.
+  const setupCurrent = () => state.editPart || (!state.folder ? 1 : !state.matter ? 2 : 3);
 
   function setup(error) {
     const o = state.options;
     const ready = !!(state.folder && state.matter);
-    show(`<div class="wide has-finish">
-      ${pageHead('Cloak a folder', stepper(1))}
-      ${screenNote('setup')}
-      ${error ? message(error) : ''}
-      <div class="setup-grid">
-      <section class="card" aria-labelledby="s1">
-        <h2 id="s1"><span class="step-no" aria-hidden="true">1</span>The documents</h2>
-        <p class="sub">The folder is only read. Nothing in it is changed.</p>
-        <div class="row"><button class="btn" id="pick-folder" type="button">${icon('folder', 'md')}Choose folder…</button>${state.folder ? `<span class="path" id="folder-path">${esc(state.folder)}</span>` : ''}</div>
-        ${state.folder ? `${state.location ? `<div class="msg ok" id="source-note"><b>This folder is in ${esc(state.location.label)}.</b> Cloak only reads it. It will never create, rename, move or change anything there, and nothing of the matter (key, cache or cloaked copies) will be saved there.${state.location.workspacePath ? `<div class="small">Workspace path: <b>${esc(state.location.workspacePath)}</b></div>` : ''}<div class="small">Recognised from: ${esc(state.location.how)}.</div></div>` : ''}
-        <details class="more"${state.manualSource ? ' open' : ''}><summary>Is this folder synced? Tell Cloak</summary><div class="field"><label for="manual-src">Where is this folder?</label><select id="manual-src"><option value="">Work it out automatically</option><option value="imanage" ${state.manualSource === 'imanage' ? 'selected' : ''}>It is on iManage Drive</option><option value="onedrive" ${state.manualSource === 'onedrive' ? 'selected' : ''}>It is in OneDrive</option><option value="googledrive" ${state.manualSource === 'googledrive' ? 'selected' : ''}>It is in Google Drive</option></select><span class="small hint">Choose one if Cloak did not recognise the folder as synced.</span></div></details>` : ''}
+    const cur = setupCurrent();
+    const doneOf = (n) => (n === 1 ? !!state.folder : n === 2 ? !!state.matter : false);
+    const status = (n) => (n === cur ? 'is-current' : doneOf(n) ? 'is-done' : 'is-later');
+    const titles = { 1: 'Choose your documents', 2: 'Open or create the matter', 3: 'Say who is in this matter' };
+    const leads = { 1: 'Pick the folder of documents to cloak. It is only read.', 2: 'Pick the folder that keeps this matter\'s encrypted key.', 3: 'Name the client and the other parties, so they are hidden everywhere.' };
+    const part = (n, label, summary, body, extra = '') => `<li class="part ${status(n)}" data-part="${n}" aria-labelledby="s${n}"><div class="part-head"><span class="part-no" aria-hidden="true">${status(n) === 'is-done' ? '' : n}</span><h2 id="s${n}">${label}</h2>${summary ? `<span class="part-sum">${summary}</span>` : ''}${status(n) === 'is-done' ? `<button class="link" type="button" data-change="${n}" aria-label="Change: ${esc(label.toLowerCase())}">Change</button>` : ''}${extra}</div><div class="part-body"${status(n) === 'is-current' ? '' : ' hidden'}>${body}</div></li>`;
+    const body1 = `<div class="row"><button class="btn ${state.folder ? '' : 'primary'}" id="pick-folder" type="button">${icon('folder', 'md')}${state.folder ? 'Choose a different folder…' : 'Choose the documents folder…'}</button>${state.editPart === 1 ? '<button class="link" type="button" data-keep-part>Keep this one</button>' : ''}</div>
+      ${state.folder ? `${state.location ? `<div class="msg ok" id="source-note"><b>This folder is in ${esc(state.location.label)}.</b> Cloak only reads it, and saves nothing of the matter there.${state.location.workspacePath ? `<div class="small">Workspace path: <b>${esc(state.location.workspacePath)}</b></div>` : ''}<div class="small">Recognised from: ${esc(state.location.how)}.</div></div>` : ''}
+      <details class="more"${state.manualSource ? ' open' : ''}><summary>Is this folder synced? Tell Cloak</summary><div class="field"><label for="manual-src">Where is this folder?</label><select id="manual-src"><option value="">Work it out automatically</option><option value="imanage" ${state.manualSource === 'imanage' ? 'selected' : ''}>It is on iManage Drive</option><option value="onedrive" ${state.manualSource === 'onedrive' ? 'selected' : ''}>It is in OneDrive</option><option value="googledrive" ${state.manualSource === 'googledrive' ? 'selected' : ''}>It is in Google Drive</option></select><span class="small hint">Choose one if Cloak did not recognise the folder as synced.</span></div></details>` : ''}`;
+    // Before a folder is chosen the dark button is "Choose the matter folder"; after, it is a small link beside the folder's name.
+    const pickLink = cur === 2 && state.matterDir ? `<button class="link" id="pick-matter" type="button">Choose a different folder</button>${state.editPart === 2 ? '<button class="link" type="button" data-keep-part>Keep this one</button>' : ''}` : '';
+    const body2 = `${state.matterDir ? '' : `<div class="row"><button class="btn primary" id="pick-matter" type="button">${icon('key', 'md')}Choose the matter folder…</button></div>`}
+      <div id="matter-form"${state.matterDir ? '' : ' class="mt-3"'}></div>`;
+    const body3 = `<div class="grid-2">
+          <div class="field"><label for="client-name">Who is the client?</label><textarea id="client-name" rows="2" autocomplete="off">${esc(state.client)}</textarea><span class="small hint">Every way it is written, separated by ;</span></div>
+          <div class="field"><label for="other-parties">Who are the other parties?</label><textarea id="other-parties" rows="3" autocomplete="off">${esc(state.others)}</textarea><span class="small hint">One per line. Start with person: or company: if needed.</span></div>
+        </div>
+        <label class="check"><input type="checkbox" id="test-matter" ${state.testMatter ? 'checked' : ''}><span>Made-up test documents only <span class="small muted">(the export report records it)</span></span></label>
         ${state.level === 'standard' ? `<p class="small muted mt-3" id="keep-note">This matter is <b class="ink">Standard</b>. Dates, amounts and legal provisions are kept unless you tick them:</p>
         <label class="check"><input type="checkbox" data-opt="dates" ${o.dates ? 'checked' : ''}><span>Also hide dates</span></label>
         <label class="check"><input type="checkbox" data-opt="amounts" ${o.amounts ? 'checked' : ''}><span>Also hide amounts of money</span></label>
-        <label class="check"><input type="checkbox" data-opt="provisions" ${o.provisions ? 'checked' : ''}><span>Also hide legal provisions (sections, Acts)</span></label>` : '<p class="small muted mt-3 mb-0" id="keep-note">This matter is <b class="ink">Strict</b>: dates, amounts, reference numbers, places, project names, job titles and court names are hidden as well as names and numbers.</p>'}
-      </section>
-      <section class="card" aria-labelledby="s2">
-        <h2 id="s2"><span class="step-no" aria-hidden="true">2</span>The matter</h2>
-        <p class="sub">Its own folder, holding the encrypted key. Not inside the documents folder. Keep it on the firm's shared drive.</p>
-        <div class="row"><button class="btn" id="pick-matter" type="button">${icon('key', 'md')}Choose matter folder…</button>${state.matterDir ? `<span class="path" id="matter-path">${esc(state.matterDir)}</span>` : ''}</div>
-        <div id="matter-form" class="mt-3"></div>
-      </section>
-      <section class="card" aria-labelledby="s3">
-        <h2 id="s3"><span class="step-no" aria-hidden="true">3</span>The people in this matter</h2>
-        <div class="grid-2">
-          <div class="field"><label for="client-name">Who is the client?</label><textarea id="client-name" rows="2" autocomplete="off">${esc(state.client)}</textarea><span class="small hint">Every way it is written, separated by ;  Hidden everywhere, file names too.</span></div>
-          <div class="field"><label for="other-parties">Who are the other parties?</label><textarea id="other-parties" rows="3" autocomplete="off">${esc(state.others)}</textarea><span class="small hint">One party per line, forms separated by ;  Start with person: or company: if needed.</span></div>
-        </div>
-        <label class="check"><input type="checkbox" id="test-matter" ${state.testMatter ? 'checked' : ''}><span>This matter holds made-up test documents only <span class="small muted">(the export report records it)</span></span></label>
-      </section>
-      </div>
-      <div class="startbar">
-        <div class="finish-note" id="finish-note">${startNote()}</div>
-        <div class="row"><button class="btn" id="back" type="button">Back</button><button class="btn primary" id="start" type="button" ${ready ? '' : 'disabled'}>${ready ? '' : icon('lock')}Start cloaking</button></div>
-      </div>
+        <label class="check"><input type="checkbox" data-opt="provisions" ${o.provisions ? 'checked' : ''}><span>Also hide legal provisions (sections, Acts)</span></label>` : '<p class="small muted mt-3 mb-0" id="keep-note">This matter is <b class="ink">Strict</b>: dates, amounts, places and titles are hidden as well as names and numbers.</p>'}`;
+    const sum1 = state.folder ? `<span class="path" id="folder-path">${esc(state.folder)}</span>${state.location ? `<span class="chip kind">${esc(state.location.label)}, read only</span>` : ''}` : '';
+    const sum2 = state.matterDir ? `${state.matter ? `<b>${esc(state.matter.name || 'Matter open')}</b> ` : ''}<span class="path" id="matter-path">${esc(state.matterDir)}</span>` : '';
+    show(`<div class="wide has-finish">
+      ${pageHead(titles[cur], stepper(1), [], { where: stepLine(1, 'Set up', `Part ${cur} of 3. Next, Cloak reads your files.`), lead: leads[cur], what: 'Three short parts. <b>The documents</b> are only read: nothing in the folder is changed. <b>The matter</b> is its own folder that holds the encrypted key (not inside the documents folder; keep it on the firm\'s shared drive). <b>The people</b> are the client and the other parties, so every form of their names is hidden, in file names too. Nothing is saved or sent until you finish the review and export.' })}
+      ${screenNote('setup')}
+      ${error ? message(error) : ''}
+      <ol class="parts">
+        ${part(1, 'The documents', sum1, body1)}
+        ${part(2, 'The matter', sum2, body2, pickLink)}
+        ${part(3, 'The people in this matter', '', body3)}
+      </ol>
+      ${actionBar(`<span id="finish-note">${startNote()}</span>`, `<button class="btn" id="back" type="button">Back</button><button class="btn primary" id="start" type="button" ${ready ? '' : 'disabled'}>${ready ? '' : icon('lock')}Start cloaking</button>`)}
     </div>`);
     on('#client-name', 'input', (e) => { state.client = e.target.value; });
     on('#other-parties', 'input', (e) => { state.others = e.target.value; });
     on('#test-matter', 'change', (e) => { state.testMatter = e.target.checked; setBar(); });
-    on('#back', 'click', async () => { if (pending) return; await call('closeMatter').catch(() => {}); matterClosed(); home(); });
+    on('#back', 'click', async () => { if (pending) return; await call('closeMatter').catch(() => {}); matterClosed(); state.editPart = null; home(); });
+    on('[data-change]', 'click', (e) => { state.editPart = +e.currentTarget.dataset.change; setup(); });
+    on('[data-keep-part]', 'click', () => { state.editPart = null; setup(); });
     on('#pick-folder', 'click', async () => {
       const p = await call('pickFolder', { title: 'Choose the folder of documents' });
       if (!p) return;
       state.folder = p;
+      state.editPart = null;
       state.manualSource = '';
       await refreshSource();
       setup();
@@ -221,10 +235,11 @@
       matterClosed();
       state.matterDir = p;
       state.matterExists = null;
+      state.editPart = null;
       setup();
     });
     on('[data-opt]', 'change', (e) => { o[e.target.dataset.opt] = e.target.checked; });
-    on('#start', 'click', () => runCloak());
+    on('#start', 'click', () => { state.editPart = null; runCloak(); });
     if (state.matter) matterOpenNote(); else if (state.matterDir) matterForm();
   }
 
@@ -252,13 +267,21 @@
     if (!info.exists) {
       const mismatch = !!error && /do not match/.test(error);
       box.innerHTML = `${error ? message(error) : ''}
-        <p class="small">This folder has no matter yet. Create one:</p>
+        <p class="small">No matter in this folder yet. Create one here.</p>
         <div class="pair"><div class="field"><label for="m-name">Matter name (optional)</label><input type="text" id="m-name" autocomplete="off"></div>
-        <div class="field"><label for="m-level">How much to hide</label><select id="m-level"><option value="strict" ${state.level === 'strict' ? 'selected' : ''}>Strict (recommended)</option><option value="standard" ${state.level === 'standard' ? 'selected' : ''}>Standard</option></select></div></div>
-        <p class="small hint mb-3">Strict also hides dates, amounts and places. Standard hides names and numbers only.</p>
-        <div class="pair"><div class="field"><label for="m-pw">Matter password</label><input type="password" id="m-pw" autocomplete="new-password"><span class="small hint">10 characters or more</span></div>
+        <div class="field"><label for="m-level">How much to hide</label><select id="m-level"><option value="strict" ${state.level === 'strict' ? 'selected' : ''}>Strict (recommended)</option><option value="standard" ${state.level === 'standard' ? 'selected' : ''}>Standard</option></select><span class="small hint">Strict also hides dates, amounts and places.</span></div></div>
+        <div class="pair"><div class="field"><label for="m-pw">Matter password <span class="muted small">(10 characters or more)</span></label><input type="password" id="m-pw" autocomplete="new-password"></div>
         <div class="field"><label for="m-pw2">Type it again</label><input type="password" id="m-pw2" autocomplete="new-password"${mismatch ? ' class="invalid" aria-invalid="true"' : ''}></div></div>
-        <button class="btn primary" id="m-create" type="button">Create matter</button>`;
+        <div class="row"><button class="btn primary" id="m-create" type="button" disabled>${icon('lock')}Create matter</button><span id="m-create-why">${reason('Type the password in both boxes')}</span></div>`;
+      const typed = () => {
+        const ok = !!(document.getElementById('m-pw').value && document.getElementById('m-pw2').value);
+        const b = document.getElementById('m-create');
+        b.disabled = !ok;
+        b.querySelector('svg')?.toggleAttribute('hidden', ok);
+        document.getElementById('m-create-why').hidden = ok;
+      };
+      on('#m-pw', 'input', typed);
+      on('#m-pw2', 'input', typed);
       on('#m-create', 'click', async () => {
         const pw = document.getElementById('m-pw').value;
         if (pw !== document.getElementById('m-pw2').value) return matterForm('The two passwords do not match. Type the same password in both boxes.');
@@ -276,7 +299,7 @@
       ${info.remembered && !recovery ? '<p class="small muted mb-3">The password for this matter is remembered on this computer.</p><div class="row"><button class="btn primary" id="m-open-remembered" type="button">Open matter</button><button class="link" id="m-forget" type="button">Forget it</button></div>' : `
       <div class="field"><label for="m-secret">${recovery ? 'Recovery code' : 'Matter password'}</label><input type="${recovery ? 'text' : 'password'}" id="m-secret" autocomplete="off"${error && kind === 'bad' ? ' class="invalid" aria-invalid="true"' : ''}></div>
       ${state.info.canRemember && !recovery ? '<label class="check"><input type="checkbox" id="m-remember"><span>Remember the password on this computer</span></label>' : ''}
-      <div class="row mt-3"><button class="btn primary" id="m-open" type="button">Open matter</button><button class="link" id="m-switch" type="button">${recovery ? 'Use the password instead' : 'Forgot the password? Use the recovery code'}</button></div>`}
+      <div class="row mt-3"><button class="btn primary" id="m-open" type="button" disabled>${icon('lock')}Open matter</button><span id="m-open-why">${reason(recovery ? 'Type the recovery code first' : 'Type the password first')}</span><button class="link" id="m-switch" type="button">${recovery ? 'Use the password instead' : 'Forgot the password? Use the recovery code'}</button></div>`}
       <div id="m-locked" class="mt-3"></div>`;
     const open = async (args) => {
       try {
@@ -298,6 +321,13 @@
     // What was typed, kept for "Take over" (null when the remembered password was used).
     let lastSecret = null;
     on('#m-open', 'click', () => { lastSecret = document.getElementById('m-secret').value; open({ [recovery ? 'recoveryCode' : 'password']: lastSecret, rememberIt: !!document.getElementById('m-remember')?.checked }); });
+    on('#m-secret', 'input', (e) => {
+      const ok = !!e.target.value.trim();
+      const b = document.getElementById('m-open');
+      b.disabled = !ok;
+      b.querySelector('svg')?.toggleAttribute('hidden', ok);
+      document.getElementById('m-open-why').hidden = ok;
+    });
     on('#m-secret', 'keydown', (e) => { if (e.key === 'Enter') document.getElementById('m-open').click(); });
     on('#m-open-remembered', 'click', () => open({ useRemembered: true }));
     on('#m-forget', 'click', async () => { await call('forgetPassword', { dir: state.matterDir }); matterForm(); });
@@ -1093,15 +1123,15 @@
   // A short note on each main screen until it is closed. Closing it is remembered on this computer.
   const TIPS = {
     home: '<b>Start here.</b> New to Cloak? Try the sample matter first.',
-    setup: '<b>This screen sets up a cloaking run.</b> Choose the documents (they are only read, never changed), choose or create the matter that holds the encrypted key, and say who the parties are. Nothing is saved or sent until you finish the review and export.',
-    review: '<b>Check what Cloak found before anything leaves.</b> Work through each tab with an amber number, read any file that needs a manual check, then press Finish review. Nothing has been exported yet.',
-    restore: '<b>This puts the real details back into a draft.</b> Open the matter the draft was made from, then paste the draft. Cloak checks the draft as well. It all happens on this computer.',
+    setup: '<b>Work down the three parts.</b> The open one is the next thing to do.',
+    review: '<b>Work through the amber tabs, then finish.</b> Nothing leaves until you export.',
+    restore: '<b>Open the matter, then paste the draft.</b> It all happens on this computer.',
   };
   // While the sample matter is open, these take the place of the tips.
   const SAMPLE_NOTES = {
-    setup: '<b>This is the sample matter.</b> Everything is filled in for you: the ten made-up documents, the matter (already open) and the people in it. Look at what each part asks for, then press <b>Start cloaking</b> at the bottom.',
-    review: '<b>Sample matter.</b> A few words on the <b>Not sure</b> list are names or part of an address: hide those, and mark the rest as fine. Confirm the joined names. On the <b>Files</b> tab, the WhatsApp chat needs a manual check because it has a line in Chinese. Then finish the review and export to the <b>Cloaked copies</b> folder inside the sample folder.',
-    draft: '<b>Trying the sample? Paste a few cloaked lines with their tags here.</b> Open a file in the <b>Cloaked copies</b> folder, copy them, paste them in the box and press <b>Check and restore</b>.',
+    setup: '<b>This is the sample matter.</b> It is all filled in: press <b>Start cloaking</b>.',
+    review: '<b>Sample matter.</b> Hide the names, mark the rest fine, confirm the joined names, check the WhatsApp chat on Files, then finish.',
+    draft: '<b>Trying the sample?</b> Paste a few cloaked lines from the Cloaked copies folder, then press <b>Check and restore</b>.',
   };
   const TIPS_KEY = 'cloak.tipsClosed';
   const tipsClosed = () => { try { return JSON.parse(localStorage.getItem(TIPS_KEY) || '[]'); } catch { return []; } };
