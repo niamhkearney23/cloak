@@ -35,7 +35,7 @@
   };
   const withNextStep = (text, code) => (NEXT_STEP[code] ? `${text} ${NEXT_STEP[code](text)}` : text);
 
-  const state = { info: null, folder: null, matterDir: null, matter: null, options: { dates: false, amounts: false, provisions: false }, progress: new Map(), review: null, tab: 'unsure', filter: '', busy: false, exported: null, manualSource: '', location: null, recovery: null, showAll: false, client: '', others: '', testMatter: false, level: 'strict', afterOpen: null, showUndated: false, chrono: null, draft: '', docsFolder: null, restoreResult: null, check: null, checking: false, fileFilter: 'all', fileSearch: '', showAllFiles: false, matterExists: null, openTag: null, draftName: '', stage: null, reviewTotal: null };
+  const state = { info: null, folder: null, files: [], matterDir: null, matter: null, options: { dates: false, amounts: false, provisions: false }, progress: new Map(), review: null, tab: 'unsure', filter: '', busy: false, exported: null, manualSource: '', location: null, recovery: null, showAll: false, client: '', others: '', testMatter: false, level: 'strict', afterOpen: null, showUndated: false, chrono: null, draft: '', docsFolder: null, restoreResult: null, check: null, checking: false, fileFilter: 'all', fileSearch: '', showAllFiles: false, matterExists: null, openTag: null, draftName: '', stage: null, reviewTotal: null };
 
   // The top bar names the open matter, its level and whether it holds made-up test documents.
   // "Matter settings" in the bar: drawing a screen withdraws it, and each screen that can be come back to offers it
@@ -160,13 +160,16 @@
       <svg class="logo-mark big reveal r1" aria-hidden="true" focusable="false"><use href="#i-logo"/></svg>
       <h1 class="reveal r1" id="h">Hi, welcome to Cloak.</h1>
       <p class="lead reveal r2">Cloak hides the names and numbers in your documents before you use an AI, and puts them back afterwards.</p>
-      <div class="reveal r3"><button class="btn primary big" id="go-cloak" type="button">Choose the documents to cloak${icon('arrow', 'md')}</button></div>
+      <div class="reveal r3"><button class="btn primary big" id="go-cloak" type="button">Choose the documents to cloak${icon('arrow', 'md')}</button>
+        <p class="alt-choose"><button class="link" id="go-files" type="button">Or choose individual files</button></p>
+        <p class="drop-hint small muted" id="drop-hint">Drop documents here</p></div>
       <div class="reveal r4 quiet">
         <p class="quiet-links"><button class="link" id="go-restore" type="button">Restore a draft</button><span class="sep"></span><button class="link" id="go-sample" data-go-sample type="button">Try a sample matter</button><span class="sep"></span><button class="link" data-help="how" type="button">Help</button><span class="sep"></span><button class="link" id="go-licence" type="button">Licence</button></p>
         <p class="signed help-links">Signed in as <b>${esc(state.info.who)}</b><span class="sep"></span><button class="link" id="change-name" type="button">Change name</button><span class="sep"></span><button class="link" data-help="data" type="button">Your data</button><span class="sep"></span><button class="link" data-help="about" type="button">About</button></p>
       </div>
     </div>`);
     on('#go-cloak', 'click', () => chooseDocuments().catch((err) => setup(err.message)));
+    on('#go-files', 'click', () => chooseFiles().catch((err) => setup(err.message)));
     on('#go-restore', 'click', () => restoreStart());
     on('#change-name', 'click', () => nameScreen());
     on('#go-licence', 'click', () => licenceScreen());
@@ -180,7 +183,15 @@
   // Where the set-up path is: part k of 4 (the documents were part 1).
   const setupHead = (title, k, next, leadText, what) => pageHead(title, stepper(1), [], { where: stepLine(1, 'Set up', `Part ${k} of 4. ${next}`), lead: leadText, what });
   // The documents folder and the matter, as one quiet line.
-  const crumbs = () => `<p class="crumbs">Documents: <span class="path inline" id="folder-path">${esc(state.folder)}</span>${state.location ? ` <span class="chip kind">${esc(state.location.label)}, read only</span>` : ''}${state.matter ? `<span class="sep" aria-hidden="true"></span>Matter: <b>${esc(state.matter.name || 'open')}</b>` : ''}</p>`;
+  const nameOf = (p) => String(p).split(/[\\/]/).filter(Boolean).pop() || String(p);
+  // Two chosen files with one name show the name of their folder too, as they will in the run.
+  const shownName = (f) => (state.files.filter((x) => nameOf(x) === nameOf(f)).length > 1 ? String(f).split(/[\\/]/).filter(Boolean).slice(-2).join('/') : nameOf(f));
+  const plainFiles = (n) => `${n} ${n === 1 ? 'file' : 'files'}`;
+  // What was chosen, in a few words: the folder's path, "3 files", or both.
+  const sourceLabel = () => (state.folder ? state.folder + (state.files.length ? ` and ${plainFiles(state.files.length)}` : '') : plainFiles(state.files.length));
+  const hasSource = () => !!(state.folder || state.files.length);
+  const fileList = () => (state.files.length ? `<ul class="chosen-files small" id="chosen-files">${state.files.slice(0, 12).map((f) => `<li>${escL(shownName(f))}</li>`).join('')}${state.files.length > 12 ? `<li class="muted">and ${state.files.length - 12} more</li>` : ''}</ul>` : '');
+  const crumbs = () => `<p class="crumbs">Documents: <span class="path inline" id="folder-path">${esc(sourceLabel())}</span>${state.location ? ` <span class="chip kind">${esc(state.location.label)}, read only</span>` : ''}${state.matter ? `<span class="sep" aria-hidden="true"></span>Matter: <b>${esc(state.matter.name || 'open')}</b>` : ''}</p>`;
 
   // What Cloak can miss, as written for Help and for the disclosure screen.
   function canMiss() {
@@ -200,16 +211,52 @@
     state.afterOpen = null;
     const p = await call('pickFolder', { title: 'Choose the folder of documents' });
     if (!p) return;
-    state.folder = p;
+    await takeSource({ folder: p });
+  }
+
+  // Individual files instead of a folder (the "Or choose individual files" link).
+  async function chooseFiles() {
+    state.afterOpen = null;
+    const picked = await call('pickFiles', { title: 'Choose the documents to cloak' });
+    if (!picked || !picked.length) return;
+    await takeSource({ files: picked });
+  }
+
+  // A new source replaces the old one: a folder, or some files. Nothing is opened here.
+  async function takeSource({ folder = null, files = [] }) {
+    state.folder = folder;
+    state.files = [...new Set(files)];
     state.manualSource = '';
     await refreshSource();
     state.stage = 'about';
     setup();
   }
 
+  // Something dropped on the window (welcome screen and "What Cloak does" only).
+  async function dropped(paths, count) {
+    if (pending || state.busy) return;
+    const here = document.getElementById('drop-hint') || document.getElementById('pick-folder');
+    if (!here) return;
+    try {
+      if (!paths.length) throw new Error(count ? 'Cloak could not tell where the dropped items are kept on this computer. Use "Choose the documents to cloak" instead.' : 'Nothing was dropped.');
+      const got = await call('classifyPaths', { paths });
+      if (got.folder) await takeSource({ folder: got.folder });
+      else if (got.files.length) await takeSource({ files: got.files });
+    } catch (err) {
+      setup(err.message);
+    }
+  }
+  window.cloak.onDrop((paths, count) => { document.body.classList.remove('dragging'); dropped(paths, count); });
+  // A calm outline while something is over the window; only where dropping works.
+  let dragDepth = 0;
+  const dropHere = () => !!(document.getElementById('drop-hint') || document.getElementById('pick-folder'));
+  window.addEventListener('dragenter', () => { dragDepth++; if (dropHere()) document.body.classList.add('dragging'); });
+  window.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) document.body.classList.remove('dragging'); });
+  window.addEventListener('drop', () => { dragDepth = 0; document.body.classList.remove('dragging'); });
+
   // Which screen comes next: the matter once the disclosure is read, the people once a matter is open.
   function setup(error) {
-    if (!state.folder) return home();
+    if (!hasSource()) return home();
     if (state.matter) return setupStage('people', error);
     setupStage(state.stage === 'about' ? 'about' : 'matter', error);
   }
@@ -233,9 +280,10 @@
       <div class="notice" id="disclosure" role="note">${icon('warn', 'lg')}<p><b>Cloak cannot promise that every personal detail is found.</b> It finds most of them, but a person must check the result before anything goes to an AI.</p></div>
       ${whatIs(canMiss(), 'What it can miss')}
       ${crumbs()}
-      <div class="row"><button class="link" id="pick-folder" type="button">Choose a different folder</button>
-      <details class="inline-more"${state.manualSource ? ' open' : ''}><summary>Is this folder synced? Tell Cloak</summary><div class="field"><label for="manual-src">Where is this folder?</label><select id="manual-src"><option value="">Work it out automatically</option><option value="imanage" ${state.manualSource === 'imanage' ? 'selected' : ''}>It is on iManage Drive</option><option value="onedrive" ${state.manualSource === 'onedrive' ? 'selected' : ''}>It is in OneDrive</option><option value="googledrive" ${state.manualSource === 'googledrive' ? 'selected' : ''}>It is in Google Drive</option></select><span class="small hint">Choose one if Cloak did not recognise the folder as synced.</span></div></details></div>
-      ${state.location ? `<div class="msg ok" id="source-note"><b>This folder is in ${esc(state.location.label)}.</b> Cloak only reads it, and saves nothing of the matter there.${state.location.workspacePath ? `<div class="small">Workspace path: <b>${esc(state.location.workspacePath)}</b></div>` : ''}<div class="small">Recognised from: ${esc(state.location.how)}.</div></div>` : ''}
+      ${fileList()}
+      <div class="row"><button class="link" id="pick-folder" type="button">Choose a different folder</button><button class="link" id="pick-files" type="button">${state.files.length ? 'choose different files' : 'choose files instead'}</button>
+      <details class="inline-more"${state.manualSource ? ' open' : ''}><summary>${state.folder || !state.files.length ? 'Is this folder synced? Tell Cloak' : 'Are these files synced? Tell Cloak'}</summary><div class="field"><label for="manual-src">${state.folder || !state.files.length ? 'Where is this folder?' : 'Where are these files?'}</label><select id="manual-src"><option value="">Work it out automatically</option><option value="imanage" ${state.manualSource === 'imanage' ? 'selected' : ''}>It is on iManage Drive</option><option value="onedrive" ${state.manualSource === 'onedrive' ? 'selected' : ''}>It is in OneDrive</option><option value="googledrive" ${state.manualSource === 'googledrive' ? 'selected' : ''}>It is in Google Drive</option></select><span class="small hint">Choose one if Cloak did not recognise ${state.folder || !state.files.length ? 'the folder' : 'the files'} as synced.</span></div></details></div>
+      ${state.location ? `<div class="msg ok" id="source-note"><b>${state.folder || !state.files.length ? 'This folder is' : 'These files are'} in ${esc(state.location.label)}.</b> Cloak only reads it, and saves nothing of the matter there.${state.location.workspacePath ? `<div class="small">Workspace path: <b>${esc(state.location.workspacePath)}</b></div>` : ''}<div class="small">Recognised from: ${esc(state.location.how)}.</div></div>` : ''}
       </div>
       ${actionBar('', '<button class="btn" id="back" type="button">Back</button><button class="btn primary" id="understand" type="button">I understand, continue</button>')}
     </div>`);
@@ -245,6 +293,16 @@
       const p = await call('pickFolder', { title: 'Choose the folder of documents' });
       if (!p) return;
       state.folder = p;
+      state.files = [];
+      state.manualSource = '';
+      await refreshSource();
+      setup();
+    });
+    on('#pick-files', 'click', async () => {
+      const picked = await call('pickFiles', { title: 'Choose the documents to cloak' });
+      if (!picked.length) return;
+      state.folder = null;
+      state.files = [...new Set(picked)];
       state.manualSource = '';
       await refreshSource();
       setup();
@@ -272,7 +330,7 @@
       if (!p) return;
       try {
         // The key and the matter may not sit where a sync app would upload them.
-        await call('checkLocation', { dir: p, what: 'The matter folder', folder: state.folder, manual: state.manualSource });
+        await call('checkLocation', { dir: p, what: 'The matter folder', folder: state.folder, files: state.files, manual: state.manualSource });
       } catch (err) { return setupStage('matter', err.message); }
       await call('closeMatter').catch(() => {});
       matterClosed();
@@ -315,7 +373,7 @@
   }
 
   async function refreshSource() {
-    try { state.location = (await call('inspectSource', { folder: state.folder, manual: state.manualSource })).location; } catch { state.location = null; }
+    try { state.location = (await call('inspectSource', { folder: state.folder, files: state.files, manual: state.manualSource })).location; } catch { state.location = null; }
   }
 
   function matterOpenNote() {
@@ -435,7 +493,7 @@
     if (!box) return;
     document.getElementById('progress-head').innerHTML = total
       ? `<div class="bigcount"><span class="n">${done}</span><span class="of" id="progress-count">of ${total} files read</span></div><progress value="${done}" max="${total}" aria-label="Files read"></progress>`
-      : '<p class="muted" id="progress-count">Looking at the folder…</p>';
+      : '<p class="muted" id="progress-count">Looking at the documents…</p>';
     box.innerHTML = rows.slice(-4).map((r) => `<tr${r.stage === 'reading' ? ' class="is-active"' : ''}><td class="num">${r.index}</td><td>${escL(r.file)}</td><td>${r.ocr ? '<span class="chip ocr">OCR</span>' : ''}</td><td class="stage">${r.stage === 'reading' ? '<span class="spinner" aria-hidden="true"></span> ' : ''}${STAGE[r.stage]}</td></tr>`).join('');
   }
 
@@ -449,7 +507,7 @@
     </div>`);
     drawProgress();
     try {
-      const r = await call('cloak', { folder: state.folder, options: state.options, manualSource: state.manualSource, setup: { client: state.client, others: state.others, testMatter: state.testMatter } });
+      const r = await call('cloak', { folder: state.folder, files: state.files, options: state.options, manualSource: state.manualSource, setup: { client: state.client, others: state.others, testMatter: state.testMatter } });
       state.review = r.review;
       state.reviewTotal = null;
       state.seconds = r.seconds;
@@ -530,6 +588,7 @@
         <div class="addbar"><label for="add-text">Add a word or name the tool missed</label><input type="text" id="add-text" placeholder="Type it exactly as it appears" autocomplete="off">
           <select id="add-kind" aria-label="What it is"><option value="PERSON">A person</option><option value="COMPANY">A company</option><option value="OTHER">Something else</option></select>
           <button class="btn" id="add-go" type="button">Hide it in every file</button></div>
+        <div class="addfile"><button class="btn small" id="add-document" type="button">${icon('file', 'md')}Add a document</button><span class="small hint">Add one or more files to this matter. What you have decided stays.</span></div>
       </div>
       <div class="tabs" role="tablist">
         ${tab('unsure', 'Not sure', d.unsure.length, true)}${tab('joined', 'Joined names', joined, true)}${tab('terms', 'Everything replaced', d.terms.length, false, 'Replaced')}${d.facts?.length ? tab('facts', 'Hidden facts', d.facts.length, false, 'Facts') : ''}${tab('chrono', 'Chronology', state.chrono ? state.chrono.dated : '')}${tab('files', 'Files', d.files.length)}${tab('check', 'Double check', d.doubleCheck?.ran ? d.doubleCheck.counts.undecided : '', true)}
@@ -543,6 +602,17 @@
     offerSettings(() => review());
     const add = () => { const text = document.getElementById('add-text').value.trim(); if (text) act({ type: 'add', text, kind: document.getElementById('add-kind').value }); };
     on('#add-go', 'click', add);
+    // More documents: cloak again with the same source plus the new files. The matter keeps the key, the tags,
+    // the numbers of the files already in it and every decision; the new file's items come up to decide.
+    on('#add-document', 'click', async () => {
+      if (state.busy) return;
+      const picked = await call('pickFiles', { title: 'Choose the documents to add' }).catch((err) => { review(err.message); return []; });
+      if (!picked || !picked.length) return;
+      state.files = [...new Set([...state.files, ...picked])];
+      state.exported = null;
+      state.check = null;
+      runCloak();
+    });
     on('#add-text', 'keydown', (e) => { if (e.key === 'Enter') add(); });
     on('#finish', 'click', async () => { try { state.review = await call('complete'); state.check = null; review(); } catch (err) { review(err.message); } });
     // Export runs the double check first. If anything is left to decide, nothing is written and the Double check tab opens.
@@ -1280,7 +1350,7 @@
   const isSample = () => !!state.sample && state.matterDir === state.sample.matterDir;
   // The matter is closed. If it was the sample, nothing of it (its folders, its parties, the "made-up test documents" tick) carries into the next matter.
   function matterClosed() {
-    if (isSample()) Object.assign(state, { folder: null, matterDir: null, client: '', others: '', testMatter: false, level: 'strict', manualSource: '', location: null, review: null, chrono: null, exported: null });
+    if (isSample()) Object.assign(state, { folder: null, files: [], matterDir: null, client: '', others: '', testMatter: false, level: 'strict', manualSource: '', location: null, review: null, chrono: null, exported: null });
     state.matter = null;
   }
   function screenNote(id) {
@@ -1330,7 +1400,7 @@
       e.currentTarget.textContent = 'Creating…';
       try {
         const made = await call('sampleCreate', { parent: state.sampleParent, password: pw });
-        Object.assign(state, { folder: made.docs, matterDir: made.matterDir, matter: { name: made.name }, client: made.client, others: made.others, testMatter: true, level: made.level, manualSource: '', location: null, afterOpen: null, review: null, chrono: null, exported: null, sample: { folder: made.folder, matterDir: made.matterDir, outDir: made.outDir } });
+        Object.assign(state, { folder: made.docs, files: [], matterDir: made.matterDir, matter: { name: made.name }, client: made.client, others: made.others, testMatter: true, level: made.level, manualSource: '', location: null, afterOpen: null, review: null, chrono: null, exported: null, sample: { folder: made.folder, matterDir: made.matterDir, outDir: made.outDir } });
         sampleCreated(made);
       } catch (err) { sampleScreen(err.message); }
     });
@@ -1394,7 +1464,7 @@
     return `<h2>How Cloak works</h2>
       <p class="leadline">Hide the details, use your AI, put them back. Everything happens on this computer.</p>
       <ol class="short-steps">
-        <li><b>1</b> Choose a folder of documents. Cloak replaces names and numbers with tags.</li>
+        <li><b>1</b> Choose a folder of documents, or individual files. Cloak replaces names and numbers with tags.</li>
         <li><b>2</b> Review what it found. Nothing leaves until a person has checked it.</li>
         <li><b>3</b> Run the double check, then export the cloaked copies.</li>
         <li><b>4</b> Give the cloaked copies to your AI tool.</li>
@@ -1402,7 +1472,7 @@
       </ol>
       <details class="more"><summary>Each step in detail</summary>
       <ol class="steps">
-        <li><b>Cloak.</b> Choose a folder of documents. Cloak reads every part of every file (Word, PDF, Excel, emails, pictures and text files, with their headers, footnotes, comments, tracked changes and document details) and replaces names and numbers with tags such as ${tagHtml('PERSON_1')} or ${tagHtml('NRIC_2')}. The same person gets the same tag in every file. The originals are only read, never changed.</li>
+        <li><b>Cloak.</b> Choose a folder of documents, or choose one or more individual files ("Or choose individual files"), or drop them onto the window. Files from different folders are fine, and you can add another document after the first run ("Add a document" on the review screen): what you decided stays. Cloak reads every part of every file (Word, PDF, Excel, emails, pictures and text files, with their headers, footnotes, comments, tracked changes and document details) and replaces names and numbers with tags such as ${tagHtml('PERSON_1')} or ${tagHtml('NRIC_2')}. The same person gets the same tag in every file. The originals are only read, never changed.</li>
         <li><b>Review.</b> Nothing leaves until a person has checked it. Decide each word Cloak was not sure about, confirm names it joined together, and read any file that needs a manual check. Then finish the review. Your name and the time are recorded.</li>
         <li><b>Double check.</b> A second, separate check of everything that would be exported: each cloaked copy, the context sheet, the chronology, the file names and the report. It looks again for every value in the key (dates and amounts in any format), for numbers that look like an NRIC, phone, account or case number, and for anything that still looks like a name, in every part of every file. Press <b>Run the double check</b> in the bar at the bottom of the review; it also runs by itself when you export. Each finding shows the words, the file and the line. Hide it, or say it is fine: your name and the time are kept in the matter, and only counts go in the log. Nothing is exported until every file passes or every finding is decided. No AI is used.</li>
         <li><b>Export.</b> Cloak writes the cloaked copies as plain text files to a folder you choose, with a report of what was read in each file and who reviewed and double-checked it. A Strict matter also gets a context sheet that explains the tags to the AI.</li>

@@ -1232,3 +1232,11 @@ main > * { flex-shrink: 0; }
 .wordmark::after { content: ''; display: inline-block; width: 0.2em; height: 0.2em; margin-left: 0.04em; border-radius: 50%; background: var(--logo-bar); }
 .brand .by { font: 500 11.5px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .brand { gap: 10px; }
+
+/* Choosing individual files, dropping documents, adding a document */
+.alt-choose { margin: var(--sp-3) 0 0; font-size: var(--fs-small); }
+.drop-hint { margin: var(--sp-4) 0 0; padding: 10px 16px; border: 1px dashed var(--rule-strong); border-radius: var(--r-md); display: inline-block; transition: border-color 0.2s, background-color 0.2s, color 0.2s; }
+body.dragging .drop-hint { border-color: var(--ink); color: var(--ink); background: var(--sheet); }
+body.dragging #main { outline: 2px dashed var(--rule-strong); outline-offset: -8px; }
+.chosen-files { list-style: none; margin: var(--sp-2) 0; padding: 0; color: var(--muted); display: grid; gap: 2px; }
+.addfile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-top: var(--sp-3); }
