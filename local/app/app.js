@@ -51,7 +51,17 @@
     document.getElementById('matter-test').hidden = !(open && state.testMatter);
     document.getElementById('bar-settings').hidden = !(open && settingsReturn);
   }
-  function show(html) { settingsReturn = null; main.innerHTML = html; main.scrollTop = 0; setBar(); }
+  // A new screen eases in: sideways when moving forward or back through the set-up steps, up and in otherwise.
+  // (CSS only; reduced motion shows it at once. Nothing waits for the animation.)
+  function show(html) {
+    settingsReturn = null;
+    main.innerHTML = html;
+    main.scrollTop = 0;
+    const page = main.firstElementChild;
+    if (page && !page.classList.contains('welcome')) page.classList.add('enter', state.dir === 'back' ? 'from-left' : state.dir === 'fwd' ? 'from-right' : 'from-below');
+    state.dir = null;
+    setBar();
+  }
   function offerSettings(back) { settingsReturn = back; setBar(); }
   function on(selector, event, fn) { main.querySelectorAll(selector).forEach((el) => el.addEventListener(event, fn)); }
   const message = (text, kind = 'bad') => `<div class="msg ${kind}" role="${kind === 'bad' ? 'alert' : 'status'}">${esc(text)}</div>`;
@@ -203,7 +213,10 @@
     setupStage(state.stage === 'about' ? 'about' : 'matter', error);
   }
 
+  const STAGE_ORDER = ['about', 'matter', 'people'];
   function setupStage(stage, error) {
+    const before = STAGE_ORDER.indexOf(state.stage);
+    state.dir = before < 0 || STAGE_ORDER.indexOf(stage) === before ? null : STAGE_ORDER.indexOf(stage) > before ? 'fwd' : 'back';
     state.stage = stage;
     if (stage === 'about') return aboutScreen(error);
     if (stage === 'matter') return matterScreen(error);

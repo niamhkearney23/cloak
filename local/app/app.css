@@ -1196,3 +1196,24 @@ main > * { flex-shrink: 0; }
 .stage-body .row { justify-content: center; }
 .stage-body .card, .stage-body .field, .stage-body form, .stage-body details, .stage-body .notice, .stage-body .msg, .stage-body table, .stage-body ul, .stage-body ol, .stage-body .grid-2 { text-align: left; }
 .stage-body .where { margin-bottom: 14px; }
+
+
+/* ================================================================ TRANSITIONS
+   A new screen eases in; the pieces of a one-thing screen follow one after another.
+   Entrance only, so nothing waits for it. Reduced motion shows everything at once. */
+.enter { animation: screen-in 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.enter.from-right { --enter-x: 36px; }
+.enter.from-left { --enter-x: -36px; }
+.enter.from-below { --enter-y: 12px; }
+@keyframes screen-in { from { opacity: 0; transform: translate(var(--enter-x, 0), var(--enter-y, 0)); } to { opacity: 1; transform: none; } }
+.enter .stage-body > * { animation: stage-pop 0.55s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.enter .stage-body > *:nth-child(2) { animation-delay: 0.06s; }
+.enter .stage-body > *:nth-child(3) { animation-delay: 0.12s; }
+.enter .stage-body > *:nth-child(4) { animation-delay: 0.18s; }
+.enter .stage-body > *:nth-child(5) { animation-delay: 0.24s; }
+.enter .stage-body > *:nth-child(n+6) { animation-delay: 0.3s; }
+@keyframes stage-pop { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.btn, .choice, .tab, .link, .chip { transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease, filter 0.18s ease, transform 0.18s ease; }
+.btn.primary:not(:disabled):active, .choice:not(:disabled):active { transform: translateY(1px) scale(0.99); }
+.stepper .dot { transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease; }
+@media (prefers-reduced-motion: reduce) { .enter, .enter .stage-body > * { animation: none; } .btn, .choice, .tab, .link, .chip, .stepper .dot { transition: none; } }
