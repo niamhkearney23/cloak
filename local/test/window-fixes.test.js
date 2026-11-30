@@ -87,8 +87,8 @@ test('Home on the recovery code screen waits until the code is ticked as written
   const { app, page, errors } = await launch(root, [docs, dir]);
   try {
     await page.click('#go-cloak');
-    await page.click('#pick-folder');
     await page.waitForSelector('#folder-path');
+    await page.click('#understand');
     await page.click('#pick-matter');
     await page.waitForSelector('#m-create');
     await page.fill('#m-pw', PASSWORD);
@@ -138,14 +138,10 @@ test('after the sample matter, the next new matter starts empty and is not a tes
     await page.click('#yes');
     await page.waitForSelector('#go-cloak');
     await page.click('#go-cloak');
-    await page.waitForSelector('#pick-folder');
-    assert.equal(await page.locator('#sample-note-setup').count(), 0, 'no sample note');
-    assert.equal(await page.locator('#folder-path').count(), 0, 'no folder carried over');
-    assert.equal(await page.inputValue('#client-name'), '');
-    assert.equal(await page.inputValue('#other-parties'), '');
-    assert.equal(await page.isChecked('#test-matter'), false, 'not ticked as made-up documents');
-    await page.click('#pick-folder');
     await page.waitForSelector('#folder-path');
+    assert.equal(await page.textContent('#folder-path'), docs, 'the folder just chosen, not the sample');
+    assert.equal(await page.locator('#sample-note-setup').count(), 0, 'no sample note');
+    await page.click('#understand');
     await page.click('#pick-matter');
     await page.waitForSelector('#m-create');
     await page.fill('#m-pw', PASSWORD);

@@ -42,7 +42,7 @@ test('the app: one window, from folder to reviewed export', { skip: noDisplay &&
     page.on('pageerror', (e) => errors.push(e.message));
     // First run: the app asks for the person's full name before anything else.
     await page.waitForSelector('#full-name');
-    await page.click('#save-name').catch(() => {});
+    assert.equal(await page.isDisabled('#save-name'), true, 'Save waits until a name is typed');
     await page.fill('#full-name', 'Reviewer Example');
     await page.click('#save-name');
     await page.waitForSelector('#go-cloak');
@@ -50,15 +50,16 @@ test('the app: one window, from folder to reviewed export', { skip: noDisplay &&
     // The version is in the window title and on the page; two buttons on the home screen.
     assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].getTitle()), `Cloak ${VERSION}`);
     assert.equal(await page.textContent('#version'), `Version ${VERSION}`);
-    assert.equal(await page.locator('.choice').count(), 2);
+    assert.equal(await page.locator('#go-cloak, #go-restore').count(), 2);
 
     // The window cannot reach the network.
     assert.match(await page.evaluate(() => fetch('https://example.com').then(() => 'reached', () => 'blocked')), /blocked/);
 
     await page.click('#go-cloak');
-    await page.click('#pick-folder');
     await page.waitForSelector('#folder-path');
-    assert.equal(await page.isDisabled('#start'), true, 'cannot start without a matter');
+    assert.equal(await page.locator('#start').count(), 0, 'cannot start without a matter');
+    assert.match(await page.textContent('#disclosure'), /cannot promise that every personal detail is found/);
+    await page.click('#understand');
     await page.click('#pick-matter');
     await page.waitForSelector('#m-create');
 
@@ -83,6 +84,7 @@ test('the app: one window, from folder to reviewed export', { skip: noDisplay &&
     assert.equal(await page.locator('#client-name').count(), 1);
     await page.fill('#client-name', 'Maju Jaya Sdn Bhd; MJSB');
     await page.fill('#other-parties', 'Hong Seng Trading');
+    await page.click('#more-people summary');
     await page.check('#test-matter');
     await page.click('#start');
     // Progress is shown per file while it runs.
@@ -298,7 +300,7 @@ test('first run: tips, help screens, the sample matter from the home screen to a
     await page.reload();
     await page.waitForSelector('#go-cloak');
     assert.equal(await page.locator('#tip-home').count(), 0, 'a closed tip stays closed');
-    assert.equal(await page.locator('.choice').count(), 2, 'still the two main buttons');
+    assert.equal(await page.locator('#go-cloak, #go-restore').count(), 2, 'still the main choices');
 
     // Help, from the top bar: how Cloak works, your data, about.
     await page.click('#bar-help');
@@ -594,8 +596,8 @@ test('matter settings: a new password, a new recovery code and an empty cache, f
 
     // A new matter, as usual.
     await page.click('#go-cloak');
-    await page.click('#pick-folder');
     await page.waitForSelector('#folder-path');
+    await page.click('#understand');
     await page.click('#pick-matter');
     await page.waitForSelector('#m-create');
     await page.fill('#m-name', 'Made-up settings matter');
@@ -646,6 +648,7 @@ test('matter settings: a new password, a new recovery code and an empty cache, f
 
     // Cloak the folder, then clear the cache from the review screen.
     await page.fill('#client-name', 'Maju Jaya Sdn Bhd');
+    await page.click('#more-people summary');
     await page.check('#test-matter');
     await page.click('#start');
     await page.waitForSelector('.tabs', { timeout: 120000 });

@@ -239,7 +239,7 @@ main { flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; }
 /* A page with a sticky finish bar has no bottom padding, so the bar sits flush. */
 .wide.has-finish, .narrow.has-finish { padding-bottom: 0; display: flex; flex-direction: column; min-height: 100%; }
 .wide.has-finish > .finish, .wide.has-finish > .startbar, .narrow.has-finish > .startbar { margin-top: auto; }
-.wide.has-finish > #panel, .wide.has-finish > .parts, .narrow.has-finish > .stage-body { padding-bottom: var(--sp-5); }
+.wide.has-finish > #panel, .wide.has-finish > .stage-body, .narrow.has-finish > .stage-body { padding-bottom: var(--sp-5); }
 .home { max-width: calc(1040px + 2 * var(--gutter)); padding-top: var(--sp-6); padding-bottom: var(--sp-6); }
 
 .pagehead { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px var(--sp-5); margin-bottom: var(--sp-4); }
@@ -614,6 +614,9 @@ progress.thin { height: 4px; }
 .bigcount { display: flex; align-items: baseline; gap: 10px; margin: var(--sp-2) 0 var(--sp-3); }
 .bigcount .n { font: 560 40px/1 var(--font-sans); letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bigcount .of { color: var(--muted); font-size: var(--fs-body); }
+/* A screen with nothing to press says so, in one line, with the spinner. */
+.waitnote { display: flex; align-items: center; gap: 10px; margin: var(--sp-3) 0 0; padding: 10px 14px; background: var(--well); border: 1px dashed var(--control); border-radius: var(--r-md); font-size: var(--fs-small); color: var(--text); }
+.waitnote b { color: var(--ink); }
 .progress-table td:first-child { color: var(--muted); width: 56px; }
 .progress-table .stage { white-space: nowrap; color: var(--muted); }
 .progress-table tr.is-active td { background: var(--hover); }
@@ -681,24 +684,6 @@ progress.thin { height: 4px; }
 /* ---- Setup ---- */
 .card .sub { color: var(--muted); font-size: var(--fs-small); margin: -4px 0 var(--sp-3); }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 0 var(--sp-3); align-items: start; }
-/* Setup as numbered parts: the open one is complete, finished ones are one line, later ones are a title only. */
-.parts { display: grid; gap: var(--sp-3); margin: var(--sp-3) 0 0; padding: 0; list-style: none; }
-.part { background: var(--sheet); border: 1px solid var(--rule); border-radius: var(--r-md); padding: 10px 20px; box-shadow: var(--sh-1); }
-.part-head { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; min-height: 28px; }
-.part-head h2 { margin: 0; font-size: 17px; flex: none; }
-.part-no { width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font: 620 var(--fs-small)/1 var(--font-sans); color: var(--on-ink); background: var(--ink); font-variant-numeric: tabular-nums; }
-.part-sum { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; flex: 1 1 220px; min-width: 0; font-size: var(--fs-small); color: var(--muted); }
-.part-sum .path { flex: 0 1 auto; min-width: 0; padding: 2px 8px; }
-.part-body { margin-top: 12px; padding-bottom: 6px; }
-.part.is-current { border-color: var(--ink); box-shadow: var(--sh-2); padding-top: 14px; padding-bottom: 14px; }
-.part.is-current .part-head h2 { font-size: 19px; }
-.part.is-done { background: var(--paper); box-shadow: none; }
-.part.is-done .part-no { background: var(--ok); }
-.part.is-done .part-no::after { content: ''; width: 12px; height: 12px; background: var(--sheet); clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 22%, 86% 8%, 38% 70%); }
-.part.is-later { background: transparent; border-style: dashed; box-shadow: none; }
-.part.is-later .part-no { background: transparent; color: var(--muted); border: 1.5px solid var(--control); }
-.part.is-later h2 { color: var(--muted); font-weight: 560; }
-.part .field:last-child { margin-bottom: 0; }
 /* Stronger than a plain button, lighter than the one dark button: the usual answer in a list of decisions. */
 .btn.suggest { border-color: var(--ink); border-width: 1.5px; font-weight: 640; }
 .startbar { position: sticky; bottom: 0; z-index: 12; display: flex; align-items: center; gap: var(--sp-4); flex-wrap: wrap; margin: 0 calc(-1 * var(--gutter)); padding: 10px var(--gutter); background: var(--sheet); border-top: 1px solid var(--rule-strong); box-shadow: 0 0 0 100vmax var(--sheet); clip-path: inset(-1px -100vmax 0); }
@@ -1127,17 +1112,33 @@ progress.thin { height: 4px; }
 
 /* ======================================================= WHAT DO I DO NOW
    Every screen says where it is, what to do (one sentence), and has one dark button. */
+/* Welcome: one big button, everything else is a quiet link at the foot. */
+.btn.big { min-height: 60px; padding: 14px 28px; font-size: 19px; border-radius: 12px; gap: 14px; box-shadow: 0 1px 2px rgba(0,0,0,.2), 0 18px 36px -22px rgba(22, 26, 34, 0.7); }
+.welcome .lead { margin-bottom: var(--sp-5); }
+.welcome .quiet { margin-top: var(--sp-7); }
+.quiet-links, .welcome .signed { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 0 0 var(--sp-2); font-size: var(--fs-small); color: var(--muted); }
+.quiet-links .sep, .welcome .signed .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--rule-strong); }
+.quiet-links .link { font-size: var(--fs-body); }
+/* The disclosure: said plainly, in a box that cannot be missed. */
+.notice { display: flex; gap: 14px; align-items: flex-start; margin: var(--sp-4) 0 var(--sp-2); padding: 16px 18px; border: 1.5px solid var(--warn-line); border-left: 5px solid var(--warn); border-radius: var(--r-md); background: var(--warn-soft); color: var(--text); font-size: 17px; line-height: 1.45; }
+.notice .i { color: var(--warn); margin-top: 3px; flex: none; }
+.notice p { margin: 0; }
+.notice b { color: var(--ink); }
+.crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: var(--sp-3) 0 var(--sp-2); font-size: var(--fs-small); color: var(--muted); }
+.crumbs b { color: var(--text); }
+.crumbs .sep { width: 3px; height: 3px; border-radius: 50%; background: var(--rule-strong); }
+.crumbs .path.inline { padding: 1px 8px; }
+.inline-more { font-size: var(--fs-small); }
+.inline-more summary { cursor: pointer; color: var(--accent); }
+.stage-body > .grid-2 { margin-top: var(--sp-3); }
 @media (max-height: 700px) {
   .where { font-size: var(--fs-micro); }
   .leadline { font-size: 15px; margin-top: 2px; }
   .whatis { margin-top: 2px; }
   .startbar .btn.primary:not(:disabled), .startbar .btn.primary:disabled { min-height: 36px; }
-  .part { padding: 7px 16px; }
-  .part.is-current { padding: 10px 16px; }
-  .part-body { margin-top: 8px; padding-bottom: 2px; }
-  .parts { gap: var(--sp-2); margin-top: var(--sp-2); }
-  .part .field { margin-bottom: 8px; }
-  .part .field .hint { display: none; }
-  .part .msg { margin: 6px 0; padding-top: 7px; padding-bottom: 7px; }
-  .part .msg::before { top: 8px; }
+  .stage-body .field .hint { display: none; }
+  .stage-body .field { margin-bottom: 8px; }
+  .stage-body .msg { margin: 6px 0; padding-top: 7px; padding-bottom: 7px; }
+  .stage-body .msg::before { top: 8px; }
+  .notice { padding: 12px 14px; font-size: 16px; }
 }
