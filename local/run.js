@@ -33,6 +33,31 @@ async function walk(dir, skip, out = []) {
   return out;
 }
 
+/**
+ * Names for individual files chosen one by one. A file is called by its base
+ * name; when two share one (or one matches a file found in the folder) the
+ * name of the folder it sits in is put in front, and more folders if needed.
+ * The result depends only on which files were chosen, so it is the same on
+ * every run.
+ */
+export function nameChosenFiles(fulls, taken = new Set()) {
+  const unique = [...new Set(fulls.map((f) => path.resolve(f)))].sort((a, b) => a.localeCompare(b));
+  const parts = (full) => full.split(path.sep).filter(Boolean);
+  const depth = new Map(unique.map((f) => [f, 1]));
+  const relOf = (f) => parts(f).slice(-depth.get(f)).join('/');
+  for (;;) {
+    const seen = new Map();
+    for (const f of unique) { const r = relOf(f).toLowerCase(); seen.set(r, [...(seen.get(r) || []), f]); }
+    let again = false;
+    for (const group of seen.values()) {
+      const clash = group.length > 1 || taken.has(relOf(group[0]).toLowerCase());
+      if (clash) for (const f of group) if (depth.get(f) < parts(f).length) { depth.set(f, depth.get(f) + 1); again = true; }
+    }
+    if (!again) break;
+  }
+  return unique.map((full) => ({ full, rel: relOf(full) }));
+}
+
 function pool(size) {
   // The cores are shared out: with one reader (say, one big scanned PDF) it
   // gets all of them for OCR; with several readers each gets its share.
@@ -98,25 +123,43 @@ const STATUS_WORDS = { cloaked: 'cloaked', manual: 'needs manual check', partial
  * @param onCloudOnly called with the list of not-yet-downloaded files; return
  *                    true to download and include them
  */
-export async function cloakFolder({ folder, outDir, options = {}, user = os.userInfo().username, onProgress = () => {}, onCloudOnly = async () => false, logFile, matter = new Matter({ options }), session = null, write = true, concurrency, detectStubs = null, source = null }) {
+export async function cloakFolder({ folder = null, files: chosen = null, outDir, options = {}, user = os.userInfo().username, onProgress = () => {}, onCloudOnly = async () => false, logFile, matter = new Matter({ options }), session = null, write = true, concurrency, detectStubs = null, source = null }) {
   const started = Date.now();
   const timing = {};
   const lap = (name, t0) => { timing[name] = (Date.now() - t0) / 1000; };
-  folder = path.resolve(folder);
-  if (write) {
-    // The folder of documents is only ever read. Nothing is created in it.
-    outDir = path.resolve(outDir);
-    const rel = path.relative(folder, outDir);
-    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('The cloaked copies must go outside the documents folder. Cloak never saves anything in the folder it reads.');
+  // The documents are a folder, individual files, or both (a folder with a document added to it).
+  folder = folder ? path.resolve(folder) : null;
+  if (!folder && !chosen?.length) throw new Error('Choose a folder or some files to cloak.');
+  const inFolder = (full) => !!folder && !path.relative(folder, full).startsWith('..') && !path.isAbsolute(path.relative(folder, full));
+  const extra = [];
+  for (const f of chosen || []) {
+    const full = path.resolve(f);
+    const s = await stat(full).catch(() => null);
+    if (s?.isDirectory()) throw new Error('One of the chosen items is a folder, not a file. Choose the folder with "Choose the documents to cloak", or choose files only.');
+    if (!inFolder(full)) extra.push(full);
   }
-  const onDisk = (await walk(folder, null)).map((full, i) => ({ index: i + 1, full, rel: path.relative(folder, full).split(path.sep).join('/') }));
+  if (write) {
+    // The documents are only ever read. Nothing is created in the folder, or beside a chosen file.
+    outDir = path.resolve(outDir);
+    const rel = folder ? path.relative(folder, outDir) : '..';
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('The cloaked copies must go outside the documents folder. Cloak never saves anything in the folder it reads.');
+    if (extra.some((full) => path.dirname(full) === outDir)) throw new Error('The cloaked copies must not go in the same folder as a chosen file. Cloak never saves anything beside the documents it reads.');
+  }
+  const listed = folder ? (await walk(folder, null)).map((full) => ({ full, rel: path.relative(folder, full).split(path.sep).join('/') })) : [];
+  const named = nameChosenFiles(extra, new Set(listed.map((f) => f.rel.toLowerCase())));
+  const onDisk = [...listed, ...named].map((f, i) => ({ ...f, index: i + 1 }));
   const total = onDisk.length;
   const tell = (f, stage, extra = {}) => onProgress({ index: f.index, total, file: f.rel, stage, ...extra });
 
   // Files that are only stubs (not downloaded yet) are listed, and nothing
   // opens them until the person says so: opening one makes the sync app
   // download it.
-  const stubs = await findStubs(folder, onDisk.map((f) => f.full), { detect: detectStubs });
+  const stubs = new Set();
+  if (folder) for (const x of await findStubs(folder, listed.map((f) => f.full), { detect: detectStubs })) stubs.add(x);
+  // Chosen files: each folder they sit in is looked at for them only, not walked.
+  const parents = new Map();
+  for (const f of named) parents.set(path.dirname(f.full), [...(parents.get(path.dirname(f.full)) || []), f.full]);
+  for (const [dir, list] of parents) for (const x of await findStubs(dir, list, { detect: detectStubs, recurse: false })) stubs.add(x);
   const cloud = onDisk.filter((f) => stubs.has(f.full));
   const refused = new Set(cloud.length && !(await onCloudOnly(cloud.map((f) => f.rel))) ? cloud : []);
 
@@ -206,7 +249,7 @@ export async function cloakFolder({ folder, outDir, options = {}, user = os.user
   // folder is recorded as a fingerprint, not a path.
   if (logFile) {
     await mkdir(path.dirname(logFile), { recursive: true });
-    await appendFile(logFile, `${JSON.stringify({ t: report.when, when: report.when_text, cloak_version: VERSION, by: user, action: 'cloak-folder', folder: sha256(folder).slice(0, 16), ...report.totals, seconds })}\n`, 'utf8');
+    await appendFile(logFile, `${JSON.stringify({ t: report.when, when: report.when_text, cloak_version: VERSION, by: user, action: 'cloak-folder', folder: folder ? sha256(folder).slice(0, 16) : null, individual_files: extra.length || undefined, ...report.totals, seconds })}\n`, 'utf8');
   }
 
   return { matter, files, report, seconds, timing, outDir, total, cached: onDisk.filter((f) => f.fromCache).length };

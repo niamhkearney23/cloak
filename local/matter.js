@@ -189,21 +189,31 @@ class Session {
    * Nothing is written out: the cloaked text stays in memory until the review
    * is signed off and the copies are exported.
    */
-  async cloakFolder({ folder, manualSource = null, ...rest }) {
-    folder = path.resolve(folder);
-    if (inside(this.dir, folder)) throw new Error('The matter folder is inside the documents folder. Keep the matter folder (with the key) outside the documents folder: choose or create a matter folder somewhere else.');
-    // Is the folder in iManage Drive, OneDrive or Google Drive? It is then a
+  async cloakFolder({ folder = null, files = null, manualSource = null, ...rest }) {
+    // The documents: a folder, individual files, or a folder with files added to it.
+    folder = folder ? path.resolve(folder) : null;
+    files = (files || []).map((f) => path.resolve(f));
+    if (!folder && !files.length) throw new Error('Choose a folder or some files to cloak.');
+    if (folder && inside(this.dir, folder)) throw new Error('The matter folder is inside the documents folder. Keep the matter folder (with the key) outside the documents folder: choose or create a matter folder somewhere else.');
+    if (files.some((f) => inside(f, this.dir))) throw new Error('One of the chosen files is inside the matter folder. Keep the matter folder (with the key) apart from the documents: choose documents from somewhere else.');
+    // Is the folder, or any chosen file, in iManage Drive, OneDrive or Google Drive? It is then a
     // read-only source, and nothing of the matter may sit in that location.
-    const location = await locate(folder, { manual: manualSource });
-    await assertNotSynced(this.dir, 'The matter folder', { source: location });
+    const location = folder ? await locate(folder, { manual: manualSource }) : null;
+    const fileLocations = [];
+    for (const f of files) fileLocations.push(await locate(f, { manual: manualSource }));
+    for (const loc of [location, ...fileLocations]) if (loc) await assertNotSynced(this.dir, 'The matter folder', { source: loc });
+    const synced = [location, ...fileLocations].filter(Boolean).filter((l, i, all) => all.findIndex((x) => x.root === l.root) === i);
     const before = JSON.stringify(this.matter.state().entries);
     const known = new Set(Object.keys(this.files));
-    const source = this.describeSource(location);
-    const run = await cloakFolder({ folder, user: this.user, matter: this.matter, session: this, write: false, source: source.cloaked, ...rest });
+    const source = files.length ? this.describeFileSource({ folder, files, location, synced }) : this.describeSource(location);
+    const run = await cloakFolder({ folder, files, user: this.user, matter: this.matter, session: this, write: false, source: source.cloaked, ...rest });
     run.location = location;
+    run.locations = synced;
+    run.sourceFolder = folder;
+    run.sourceFiles = files;
     run.source = source;
     this.run = run;
-    this.sources.push({ when: run.report.when, by: this.user, kind: source.cloaked.kind, folder, workspace_path: location?.relative || null, how_recognised: location?.how || null });
+    this.sources.push({ when: run.report.when, by: this.user, kind: source.cloaked.kind, folder, files: files.length ? files : undefined, workspace_path: location?.relative || null, how_recognised: location?.how || null });
     this.sources = this.sources.slice(-50);
     for (const f of run.files) {
       f.approved = f.fingerprint ? this.review.checked[f.fingerprint] : undefined;
@@ -247,6 +257,27 @@ class Session {
         note: 'The real path is kept in the encrypted matter key.',
       },
       real: { kind: `${location.label} folder`, label: location.label, root: location.root, workspace_path: location.relative, how: location.how },
+    };
+  }
+
+  /**
+   * The source when individual files are chosen (alone or with a folder).
+   * Paths in a synced location become tags in the report, as for a folder.
+   */
+  describeFileSource({ folder, files, location, synced }) {
+    const parts = synced.map((loc) => this.describeSource(loc));
+    const anySynced = parts.length > 0;
+    const what = folder ? `a folder and ${files.length} individual file${files.length === 1 ? '' : 's'}` : `${files.length} individual file${files.length === 1 ? '' : 's'}`;
+    const first = parts[0]?.real;
+    return {
+      cloaked: {
+        kind: anySynced ? `${what}, some in ${[...new Set(synced.map((l) => l.label))].join(' and ')}` : what,
+        read_only: true,
+        individual_files: files.length,
+        ...(anySynced ? { locations: parts.map((p) => p.cloaked) } : {}),
+        note: anySynced ? 'The real paths are kept in the encrypted matter key.' : undefined,
+      },
+      real: { kind: folder ? 'folder and individual files' : 'individual files', count: files.length, ...(first ? { label: first.label, root: first.root, workspace_path: first.workspace_path, how: first.how } : {}) },
     };
   }
 
@@ -433,6 +464,9 @@ class Session {
     outDir = path.resolve(outDir);
     if (inside(this.dir, outDir) || inside(outDir, this.dir)) throw new Error('The cloaked copies must not go into the matter folder. The key must never sit with the cloaked files.');
     await assertNotSynced(outDir, 'The folder for the cloaked copies', { source: this.run.location });
+    for (const loc of this.run.locations || []) await assertNotSynced(outDir, 'The folder for the cloaked copies', { source: loc });
+    // Never beside a chosen file, or inside the folder the documents came from.
+    if ((this.run.sourceFiles || []).some((f) => path.dirname(f) === outDir)) throw new Error('The cloaked copies must not go in the same folder as one of the documents you chose. Choose a different folder to save them in.');
     // The double check runs again on what is about to be written. It is one condition of its own: any other
     // condition on export (a licence that allows test matters only, for example) is checked as well, not instead.
     const checked = await this.checkExport(only);
