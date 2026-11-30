@@ -241,10 +241,11 @@ const only = process.argv.slice(2);
 
     // A new matter: setup, then the recovery code.
     await page.click('#go-cloak');
-    await wait('#pick-folder');
+    await wait('#understand');
     await shoot('setup-empty');
-    await page.click('#pick-folder');
-    await wait('#folder-path');
+    await page.click('#understand');
+    await wait('#pick-matter');
+    await shoot('setup-matter');
     await page.click('#pick-matter');
     await wait('#m-create');
     await page.fill('#m-name', 'Kemas Jaya renovation dispute');
@@ -263,6 +264,11 @@ const only = process.argv.slice(2);
     await page.click('#continue');
     await wait('#start');
     await shoot('setup-existing');
+    await page.click('#bar-settings');
+    await wait('#matter-settings');
+    await shoot('settings');
+    await page.click('#s-back');
+    await wait('#start');
     // A second run, on a real (not sample) matter, to see the first-run tip on the review screen.
     await page.click('#start');
     await wait('.tabs', 180000);

@@ -35,7 +35,7 @@
   };
   const withNextStep = (text, code) => (NEXT_STEP[code] ? `${text} ${NEXT_STEP[code](text)}` : text);
 
-  const state = { info: null, folder: null, matterDir: null, matter: null, options: { dates: false, amounts: false, provisions: false }, progress: new Map(), review: null, tab: 'unsure', filter: '', busy: false, exported: null, manualSource: '', location: null, recovery: null, showAll: false, client: '', others: '', testMatter: false, level: 'strict', afterOpen: null, showUndated: false, chrono: null, draft: '', docsFolder: null, restoreResult: null, check: null, checking: false, fileFilter: 'all', fileSearch: '', showAllFiles: false, matterExists: null, openTag: null, draftName: '' };
+  const state = { info: null, folder: null, matterDir: null, matter: null, options: { dates: false, amounts: false, provisions: false }, progress: new Map(), review: null, tab: 'unsure', filter: '', busy: false, exported: null, manualSource: '', location: null, recovery: null, showAll: false, client: '', others: '', testMatter: false, level: 'strict', afterOpen: null, showUndated: false, chrono: null, draft: '', docsFolder: null, restoreResult: null, check: null, checking: false, fileFilter: 'all', fileSearch: '', showAllFiles: false, matterExists: null, openTag: null, draftName: '', stage: null, reviewTotal: null };
 
   // The top bar names the open matter, its level and whether it holds made-up test documents.
   // "Matter settings" in the bar: drawing a screen withdraws it, and each screen that can be come back to offers it
@@ -67,7 +67,18 @@
       return `<li class="${isDone ? 'done' : ''}"${n === at && !isDone ? ' aria-current="step"' : ''}><span class="dot" aria-hidden="true">${isDone ? '' : n}</span><span>${label}</span>${isDone ? '<span class="vh"> (done)</span>' : ''}${n === at && count ? `<span class="count">${esc(count)}</span>` : ''}</li>`;
     }).join('')}</ol>`;
   }
-  const pageHead = (title, steps, meta = []) => `<div class="pagehead"><div><h1>${esc(title)}</h1>${meta.length ? `<div class="meta">${meta.map((m) => `<span>${m}</span>`).join('')}</div>` : ''}</div>${steps || ''}</div>`;
+  // Where am I, in words: "Step 2 of 5: Read." and what comes after. `n` is 1 to 5.
+  const stepLine = (n, label, next) => `<p class="where"><b>Step ${n} of 5: ${esc(label)}.</b>${next ? ` <span class="then">${esc(next)}</span>` : ''}</p>`;
+  // One short sentence under the heading: what to do on this screen.
+  const lead = (text) => `<p class="leadline">${text}</p>`;
+  // The longer explanation, closed until someone asks for it.
+  const whatIs = (html, label = 'What is this?') => `<details class="whatis"><summary>${esc(label)}</summary><div class="whatis-body">${html}</div></details>`;
+  // The bar at the foot of a screen: the reason the next step is blocked (or what happens next), then the buttons. The dark button is last.
+  const actionBar = (note, buttons) => `<div class="startbar actionbar"><div class="finish-note">${note}</div><div class="row">${buttons}</div></div>`;
+  // Heading block. `at` is { where, lead, what } and goes above, under and after the title.
+  const pageHead = (title, steps, meta = [], at = {}) => `<div class="pagehead"><div>${at.where || ''}<h1>${esc(title)}</h1>${at.lead ? lead(at.lead) : ''}${at.what ? whatIs(at.what) : ''}${meta.length ? `<div class="meta">${meta.map((m) => `<span>${m}</span>`).join('')}</div>` : ''}</div>${steps || ''}</div>`;
+  // A reason the dark button is locked, always written next to it.
+  const reason = (text) => `<span class="why-locked" role="status">${icon('lock')}${esc(text)}</span>`;
 
   // A question that needs a deliberate yes. Cancel is the default and has the focus.
   // Options: step (1 or 2 of 2), kind (a chip), ledger ([[label, value, isReal]]), leaves (what leaves the computer, in the dashed grammar),
@@ -99,21 +110,32 @@
   // ------------------------------------------------------------------ first run
 
   function nameScreen(error, then) {
-    show(`<div class="narrow">
+    show(`<div class="narrow has-finish">
+      <div class="stage-body">
+      <p class="where"><b>Before you start.</b> <span class="then">One question, asked once.</span></p>
       <h1>What is your full name?</h1>
-      <p class="muted">Cloak writes it next to your computer login on every sign-off and in the log, so it is clear who checked what. It stays on this computer.</p>
+      <p class="leadline">Cloak signs each decision with it, so it is clear who checked what.</p>
+      ${whatIs('Cloak writes your name next to your computer login on every sign-off and in the log. It stays on this computer.')}
       ${error ? message(error) : ''}
       <div class="card mt-4">
         <div class="field"><label for="full-name">Full name</label><input type="text" id="full-name" value="${esc(state.info.fullName)}" autocomplete="off" placeholder="e.g. Siti Aminah binti Yusof"></div>
-        <p class="small muted">Computer login: <b class="ink">${esc(state.info.login)}</b></p>
-        <button class="btn primary" id="save-name" type="button">Save</button>
+        <p class="small muted mb-0">Computer login: <b class="ink">${esc(state.info.login)}</b></p>
       </div>
+      </div>
+      ${actionBar(`<span id="save-why"${state.info.fullName ? ' hidden' : ''}>${reason('Type your name first')}</span>`, `<button class="btn primary" id="save-name" type="button"${state.info.fullName ? '' : ' disabled'}>${state.info.fullName ? '' : icon('lock')}Save and continue</button>`)}
     </div>`);
     const save = async () => {
       try { const r = await call('setName', { fullName: document.getElementById('full-name').value }); state.info = { ...state.info, ...(await call('info')), who: r.who }; home(); } catch (err) { nameScreen(err.message); }
     };
     on('#save-name', 'click', save);
     on('#full-name', 'keydown', (e) => { if (e.key === 'Enter') save(); });
+    on('#full-name', 'input', (e) => {
+      const ok = !!e.target.value.trim();
+      const b = document.getElementById('save-name');
+      b.disabled = !ok;
+      b.querySelector('svg')?.toggleAttribute('hidden', ok);
+      document.getElementById('save-why').hidden = ok;
+    });
     document.getElementById('full-name').focus();
   }
 
@@ -126,81 +148,85 @@
     show(`<div class="home welcome${settled}">
       ${tip('home')}
       <h1 class="reveal r1" id="h">Hi, welcome to Cloak.</h1>
-      <p class="lead reveal r2">Before you use an AI, Cloak hides the names and numbers in your documents. Afterwards it puts them back.</p>
-      <ol class="three" aria-label="How Cloak works">
-        <li class="reveal r3"><span class="n">1</span><b>Hide</b><span>names and numbers in your documents.</span></li>
-        <li class="reveal r4"><span class="n">2</span><b>Use the AI</b><span>it only sees tags like ${tagHtml('PERSON_1')}.</span></li>
-        <li class="reveal r5"><span class="n">3</span><b>Restore</b><span>the real details go back into its draft.</span></li>
-      </ol>
-      <div class="choices reveal r6" aria-label="What would you like to do?">
-        <button class="choice primary" id="go-cloak" type="button"><b>Cloak a folder</b><span class="desc">Hide names and numbers.</span><span class="go">${icon('arrow', 'md')}</span></button>
-        <button class="choice" id="go-restore" type="button"><b>Restore a draft</b><span class="desc">Put the real details back.</span><span class="go">${icon('arrow', 'md')}</span></button>
-      </div>
-      <div class="reveal r7">
-        ${homeExtras()}
-        <p class="signed help-links">Signed in as <b>${esc(state.info.who)}</b><span class="sep"></span><button class="link" id="change-name" type="button">Change name</button><span class="sep"></span><button class="link" id="go-licence" type="button">Licence</button><span class="sep"></span><button class="link" data-help="how" type="button">How Cloak works</button><span class="sep"></span><button class="link" data-help="data" type="button">Your data</button><span class="sep"></span><button class="link" data-help="about" type="button">About</button></p>
+      <p class="lead reveal r2">Cloak hides the names and numbers in your documents before you use an AI, and puts them back afterwards.</p>
+      <div class="reveal r3"><button class="btn primary big" id="go-cloak" type="button">Choose the documents to cloak${icon('arrow', 'md')}</button></div>
+      <div class="reveal r4 quiet">
+        <p class="quiet-links"><button class="link" id="go-restore" type="button">Restore a draft</button><span class="sep"></span><button class="link" id="go-sample" data-go-sample type="button">Try a sample matter</button><span class="sep"></span><button class="link" data-help="how" type="button">Help</button><span class="sep"></span><button class="link" id="go-licence" type="button">Licence</button></p>
+        <p class="signed help-links">Signed in as <b>${esc(state.info.who)}</b><span class="sep"></span><button class="link" id="change-name" type="button">Change name</button><span class="sep"></span><button class="link" data-help="data" type="button">Your data</button><span class="sep"></span><button class="link" data-help="about" type="button">About</button></p>
       </div>
     </div>`);
-    on('#go-cloak', 'click', () => { state.afterOpen = null; setup(); });
+    on('#go-cloak', 'click', () => chooseDocuments().catch((err) => setup(err.message)));
     on('#go-restore', 'click', () => restoreStart());
     on('#change-name', 'click', () => nameScreen());
     on('#go-licence', 'click', () => licenceScreen());
   }
 
-  // ----------------------------------------------------------------- setup
+  // ---------------------------------------------------------------- setup
+  //
+  // A guided path, one thing on each screen: the documents are chosen on the welcome screen, then
+  // "What Cloak does" (the disclosure), the matter, the people, and Start cloaking.
 
-  // What is still missing before cloaking can start, as the bar at the foot of the setup screen says it.
-  function startNote() {
-    const missing = [];
-    if (!state.folder) missing.push('Choose the documents');
-    if (!state.matter) missing.push(!state.matterDir ? 'Choose the matter folder' : state.matterExists === false ? 'Create the matter' : 'Open the matter');
-    if (missing.length) return `<span class="finish-lead">Before you can start</span><div class="blockers">${missing.map((m) => `<span class="blocker">${esc(m)}</span>`).join('')}</div>`;
-    return '<span class="finish-lead">Ready to cloak</span><span>Nothing is saved or sent until you finish the review and export.</span>';
+  // Where the set-up path is: part k of 4 (the documents were part 1).
+  const setupHead = (title, k, next, leadText, what) => pageHead(title, stepper(1), [], { where: stepLine(1, 'Set up', `Part ${k} of 4. ${next}`), lead: leadText, what });
+  // The documents folder and the matter, as one quiet line.
+  const crumbs = () => `<p class="crumbs">Documents: <span class="path inline" id="folder-path">${esc(state.folder)}</span>${state.location ? ` <span class="chip kind">${esc(state.location.label)}, read only</span>` : ''}${state.matter ? `<span class="sep" aria-hidden="true"></span>Matter: <b>${esc(state.matter.name || 'open')}</b>` : ''}</p>`;
+
+  // What Cloak can miss, as written for Help and for the disclosure screen.
+  function canMiss() {
+    return `<p>Cloak works by rules and word lists, not by an AI model. It is not perfect: the review is what makes it safe.</p>
+      <ul>
+        <li><b>Files it cannot read</b> are blocked and listed, and never exported: old Word (.doc), .rtf, old Excel (.xls), PowerPoint, iPhone photos (.heic), archives other than zip, Outlook mailboxes (.pst, .ost), audio, video, and anything password-protected or damaged.</li>
+        <li><b>Parts it does not read</b> are left out of the cloaked copy: email routing headers, the name in a PDF's digital signature, stamps drawn on a page, barcodes and QR codes, a signature or a few handwritten words on a typed page, small or faint text in pictures, and fonts and layout.</li>
+        <li><b>Text it reads but may get wrong:</b> anything read by OCR (scans and pictures), and the reading order of PDF pages set in columns or tables.</li>
+        <li><b>Names it can miss:</b> a name with no clue around it (no title, no bin, binti, a/l or a/p, no ID number beside it) goes on the Not sure list for you to decide; one-word names and nicknames; people described but not named ("the only cardiologist in Kuantan"); names written in Chinese, Tamil or Jawi script (the file is held for a manual check); places and organisations without a company ending, unless they are part of an address.</li>
+        <li><b>Facts Strict can miss:</b> places that are not on its list and have no word such as Taman or Mukim before them; amounts and dates written in words; relative dates ("14 days after the letter"); a month on its own ("in March").</li>
+        <li><b>Not tested yet:</b> Outlook .msg files, scanned Tamil pages, and files kept only in the cloud by OneDrive or Google Drive.</li>
+      </ul>`;
   }
 
+  // Choose the documents (the welcome screen's button), then go on to "What Cloak does".
+  async function chooseDocuments() {
+    state.afterOpen = null;
+    const p = await call('pickFolder', { title: 'Choose the folder of documents' });
+    if (!p) return;
+    state.folder = p;
+    state.manualSource = '';
+    await refreshSource();
+    state.stage = 'about';
+    setup();
+  }
+
+  // Which screen comes next: the matter once the disclosure is read, the people once a matter is open.
   function setup(error) {
-    const o = state.options;
-    const ready = !!(state.folder && state.matter);
+    if (!state.folder) return home();
+    if (state.matter) return setupStage('people', error);
+    setupStage(state.stage === 'about' ? 'about' : 'matter', error);
+  }
+
+  function setupStage(stage, error) {
+    state.stage = stage;
+    if (stage === 'about') return aboutScreen(error);
+    if (stage === 'matter') return matterScreen(error);
+    peopleScreen(error);
+  }
+
+  // Part 2: what Cloak does, and that a person must check the result.
+  function aboutScreen(error) {
     show(`<div class="wide has-finish">
-      ${pageHead('Cloak a folder', stepper(1))}
-      ${screenNote('setup')}
+      <div class="stage-body">
+      ${setupHead('What Cloak does', 2, 'Next: the matter.', 'Cloak hides names, numbers and other identifying details, so the documents can go into an AI tool without telling it who the client is. Afterwards it puts them back.')}
       ${error ? message(error) : ''}
-      <div class="setup-grid">
-      <section class="card" aria-labelledby="s1">
-        <h2 id="s1"><span class="step-no" aria-hidden="true">1</span>The documents</h2>
-        <p class="sub">The folder is only read. Nothing in it is changed.</p>
-        <div class="row"><button class="btn" id="pick-folder" type="button">${icon('folder', 'md')}Choose folder…</button>${state.folder ? `<span class="path" id="folder-path">${esc(state.folder)}</span>` : ''}</div>
-        ${state.folder ? `${state.location ? `<div class="msg ok" id="source-note"><b>This folder is in ${esc(state.location.label)}.</b> Cloak only reads it. It will never create, rename, move or change anything there, and nothing of the matter (key, cache or cloaked copies) will be saved there.${state.location.workspacePath ? `<div class="small">Workspace path: <b>${esc(state.location.workspacePath)}</b></div>` : ''}<div class="small">Recognised from: ${esc(state.location.how)}.</div></div>` : ''}
-        <details class="more"${state.manualSource ? ' open' : ''}><summary>Is this folder synced? Tell Cloak</summary><div class="field"><label for="manual-src">Where is this folder?</label><select id="manual-src"><option value="">Work it out automatically</option><option value="imanage" ${state.manualSource === 'imanage' ? 'selected' : ''}>It is on iManage Drive</option><option value="onedrive" ${state.manualSource === 'onedrive' ? 'selected' : ''}>It is in OneDrive</option><option value="googledrive" ${state.manualSource === 'googledrive' ? 'selected' : ''}>It is in Google Drive</option></select><span class="small hint">Choose one if Cloak did not recognise the folder as synced.</span></div></details>` : ''}
-        ${state.level === 'standard' ? `<p class="small muted mt-3" id="keep-note">This matter is <b class="ink">Standard</b>. Dates, amounts and legal provisions are kept unless you tick them:</p>
-        <label class="check"><input type="checkbox" data-opt="dates" ${o.dates ? 'checked' : ''}><span>Also hide dates</span></label>
-        <label class="check"><input type="checkbox" data-opt="amounts" ${o.amounts ? 'checked' : ''}><span>Also hide amounts of money</span></label>
-        <label class="check"><input type="checkbox" data-opt="provisions" ${o.provisions ? 'checked' : ''}><span>Also hide legal provisions (sections, Acts)</span></label>` : '<p class="small muted mt-3 mb-0" id="keep-note">This matter is <b class="ink">Strict</b>: dates, amounts, reference numbers, places, project names, job titles and court names are hidden as well as names and numbers.</p>'}
-      </section>
-      <section class="card" aria-labelledby="s2">
-        <h2 id="s2"><span class="step-no" aria-hidden="true">2</span>The matter</h2>
-        <p class="sub">Its own folder, holding the encrypted key. Not inside the documents folder. Keep it on the firm's shared drive.</p>
-        <div class="row"><button class="btn" id="pick-matter" type="button">${icon('key', 'md')}Choose matter folder…</button>${state.matterDir ? `<span class="path" id="matter-path">${esc(state.matterDir)}</span>` : ''}</div>
-        <div id="matter-form" class="mt-3"></div>
-      </section>
-      <section class="card" aria-labelledby="s3">
-        <h2 id="s3"><span class="step-no" aria-hidden="true">3</span>The people in this matter</h2>
-        <div class="grid-2">
-          <div class="field"><label for="client-name">Who is the client?</label><textarea id="client-name" rows="2" autocomplete="off">${esc(state.client)}</textarea><span class="small hint">Every way it is written, separated by ;  Hidden everywhere, file names too.</span></div>
-          <div class="field"><label for="other-parties">Who are the other parties?</label><textarea id="other-parties" rows="3" autocomplete="off">${esc(state.others)}</textarea><span class="small hint">One party per line, forms separated by ;  Start with person: or company: if needed.</span></div>
-        </div>
-        <label class="check"><input type="checkbox" id="test-matter" ${state.testMatter ? 'checked' : ''}><span>This matter holds made-up test documents only <span class="small muted">(the export report records it)</span></span></label>
-      </section>
+      <div class="notice" id="disclosure" role="note">${icon('warn', 'lg')}<p><b>Cloak cannot promise that every personal detail is found.</b> It finds most of them, but a person must check the result before anything goes to an AI.</p></div>
+      ${whatIs(canMiss(), 'What it can miss')}
+      ${crumbs()}
+      <div class="row"><button class="link" id="pick-folder" type="button">Choose a different folder</button>
+      <details class="inline-more"${state.manualSource ? ' open' : ''}><summary>Is this folder synced? Tell Cloak</summary><div class="field"><label for="manual-src">Where is this folder?</label><select id="manual-src"><option value="">Work it out automatically</option><option value="imanage" ${state.manualSource === 'imanage' ? 'selected' : ''}>It is on iManage Drive</option><option value="onedrive" ${state.manualSource === 'onedrive' ? 'selected' : ''}>It is in OneDrive</option><option value="googledrive" ${state.manualSource === 'googledrive' ? 'selected' : ''}>It is in Google Drive</option></select><span class="small hint">Choose one if Cloak did not recognise the folder as synced.</span></div></details></div>
+      ${state.location ? `<div class="msg ok" id="source-note"><b>This folder is in ${esc(state.location.label)}.</b> Cloak only reads it, and saves nothing of the matter there.${state.location.workspacePath ? `<div class="small">Workspace path: <b>${esc(state.location.workspacePath)}</b></div>` : ''}<div class="small">Recognised from: ${esc(state.location.how)}.</div></div>` : ''}
       </div>
-      <div class="startbar">
-        <div class="finish-note" id="finish-note">${startNote()}</div>
-        <div class="row"><button class="btn" id="back" type="button">Back</button><button class="btn primary" id="start" type="button" ${ready ? '' : 'disabled'}>${ready ? '' : icon('lock')}Start cloaking</button></div>
-      </div>
+      ${actionBar('', '<button class="btn" id="back" type="button">Back</button><button class="btn primary" id="understand" type="button">I understand, continue</button>')}
     </div>`);
-    on('#client-name', 'input', (e) => { state.client = e.target.value; });
-    on('#other-parties', 'input', (e) => { state.others = e.target.value; });
-    on('#test-matter', 'change', (e) => { state.testMatter = e.target.checked; setBar(); });
-    on('#back', 'click', async () => { if (pending) return; await call('closeMatter').catch(() => {}); matterClosed(); home(); });
+    on('#back', 'click', async () => { if (pending) return; await call('closeMatter').catch(() => {}); matterClosed(); state.stage = null; home(); });
+    on('#understand', 'click', () => setupStage('matter'));
     on('#pick-folder', 'click', async () => {
       const p = await call('pickFolder', { title: 'Choose the folder of documents' });
       if (!p) return;
@@ -210,22 +236,68 @@
       setup();
     });
     on('#manual-src', 'change', async (e) => { state.manualSource = e.target.value; await refreshSource(); setup(); });
+  }
+
+  // Part 3: the matter. Its password fields appear only after its folder is chosen.
+  function matterScreen(error) {
+    show(`<div class="wide has-finish">
+      <div class="stage-body">
+      ${setupHead('Open or create the matter', 3, 'Next: the people.', 'The matter is a folder that keeps this job\'s encrypted key.', 'The matter is its own folder, not inside the documents folder. It holds the encrypted key (which tag stands for which real name), the log of who decided what, and a cache. Keep it on the firm\'s shared drive. Pick a new empty folder to create a matter, or the folder of an existing one to open it.')}
+      ${screenNote('setup')}
+      ${error ? message(error) : ''}
+      ${state.matterDir ? `<p class="crumbs">Matter folder: <span class="path inline" id="matter-path">${esc(state.matterDir)}</span> <button class="link" id="pick-matter" type="button">Choose a different folder</button></p>`
+        : `<div class="row"><button class="btn primary" id="pick-matter" type="button">${icon('key', 'md')}Choose the matter folder…</button></div>`}
+      <div id="matter-form" class="mt-3"></div>
+      </div>
+      ${actionBar(state.matter ? '' : '<span id="finish-note">' + (state.matterDir ? '' : reason('Choose the matter folder first')) + '</span>', `<button class="btn" id="back" type="button">Back</button>${state.matter ? '<button class="btn primary" id="matter-next" type="button">Continue</button>' : ''}`)}
+    </div>`);
+    on('#back', 'click', () => setupStage('about'));
+    on('#matter-next', 'click', () => setupStage('people'));
     on('#pick-matter', 'click', async () => {
       const p = await call('pickFolder', { title: 'Choose the matter folder (new or existing)' });
       if (!p) return;
       try {
         // The key and the matter may not sit where a sync app would upload them.
         await call('checkLocation', { dir: p, what: 'The matter folder', folder: state.folder, manual: state.manualSource });
-      } catch (err) { return setup(err.message); }
+      } catch (err) { return setupStage('matter', err.message); }
       await call('closeMatter').catch(() => {});
       matterClosed();
       state.matterDir = p;
       state.matterExists = null;
-      setup();
+      setupStage('matter');
     });
-    on('[data-opt]', 'change', (e) => { o[e.target.dataset.opt] = e.target.checked; });
-    on('#start', 'click', () => runCloak());
     if (state.matter) matterOpenNote(); else if (state.matterDir) matterForm();
+  }
+
+  // Part 4: who is in the matter (optional), then Start cloaking.
+  function peopleScreen(error) {
+    const o = state.options;
+    show(`<div class="wide has-finish">
+      <div class="stage-body">
+      ${setupHead('Who is in this matter?', 4, 'Next, Cloak reads your files.', 'Name the client and the other parties so they are hidden everywhere. You can skip this.', 'Every way a name is written, separated by ; goes in the first box, so each form is hidden in the text and in file names. Put one other party per line, with forms separated by ;. Start a line with person: or company: if Cloak should be told which. Cloak also looks for names by itself, but naming them is the surest way.')}
+      ${screenNote('setup')}
+      ${error ? message(error) : ''}
+      ${crumbs()}
+      <div class="grid-2">
+        <div class="field"><label for="client-name">Who is the client?</label><textarea id="client-name" rows="2" autocomplete="off">${esc(state.client)}</textarea><span class="small hint">Every way it is written, separated by ;</span></div>
+        <div class="field"><label for="other-parties">Who are the other parties?</label><textarea id="other-parties" rows="3" autocomplete="off">${esc(state.others)}</textarea><span class="small hint">One per line. Start with person: or company: if needed.</span></div>
+      </div>
+      ${state.level === 'standard' ? `<p class="small muted" id="keep-note">This matter is <b class="ink">Standard</b>. Dates, amounts and legal provisions are kept unless you tick them:</p>
+        <label class="check"><input type="checkbox" data-opt="dates" ${o.dates ? 'checked' : ''}><span>Also hide dates</span></label>
+        <label class="check"><input type="checkbox" data-opt="amounts" ${o.amounts ? 'checked' : ''}><span>Also hide amounts of money</span></label>
+        <label class="check"><input type="checkbox" data-opt="provisions" ${o.provisions ? 'checked' : ''}><span>Also hide legal provisions (sections, Acts)</span></label>` : '<p class="small muted mb-0" id="keep-note">This matter is <b class="ink">Strict</b>: dates, amounts, places and titles are hidden as well as names and numbers.</p>'}
+      <details class="more" id="more-people"><summary>More</summary><label class="check"><input type="checkbox" id="test-matter" ${state.testMatter ? 'checked' : ''}><span>This matter holds made-up test documents only <span class="small muted">(the export report records it)</span></span></label></details>
+      </div>
+      ${actionBar('', '<button class="btn" id="back" type="button">Back</button><button class="btn" id="skip-people" type="button">Skip</button><button class="btn primary" id="start" type="button">Start cloaking</button>')}
+    </div>`);
+    on('#client-name', 'input', (e) => { state.client = e.target.value; });
+    on('#other-parties', 'input', (e) => { state.others = e.target.value; });
+    on('#test-matter', 'change', (e) => { state.testMatter = e.target.checked; setBar(); });
+    on('#back', 'click', () => setupStage('matter'));
+    on('[data-opt]', 'change', (e) => { o[e.target.dataset.opt] = e.target.checked; });
+    on('#skip-people', 'click', () => { state.client = ''; state.others = ''; runCloak(); });
+    on('#start', 'click', () => runCloak());
+    offerSettings(() => setup());
   }
 
   async function refreshSource() {
@@ -236,29 +308,29 @@
     document.getElementById('matter-form').innerHTML = `<div class="msg ok">Matter open${state.matter.name ? `: <b>${esc(state.matter.name)}</b>` : ''}.</div>`;
     offerSettings(() => setup());
   }
-  // The foot bar of the setup screen says what is still missing.
-  function refreshStartNote() {
-    const note = document.getElementById('finish-note');
-    if (note && document.getElementById('start')) note.innerHTML = startNote();
-  }
-
   async function matterForm(error, mode, kind = 'bad') {
     const box = document.getElementById('matter-form');
     let info;
     try { info = await call('inspectMatter', { dir: state.matterDir }); } catch (err) { box.innerHTML = message(err.message); return; }
     state.matterExists = info.exists;
-    refreshStartNote();
     if (!info.exists && state.afterOpen) { box.innerHTML = message('There is no matter in this folder. Choose the folder that holds the matter key (matter.cloakkey).'); return; }
     if (!info.exists) {
       const mismatch = !!error && /do not match/.test(error);
       box.innerHTML = `${error ? message(error) : ''}
-        <p class="small">This folder has no matter yet. Create one:</p>
         <div class="pair"><div class="field"><label for="m-name">Matter name (optional)</label><input type="text" id="m-name" autocomplete="off"></div>
-        <div class="field"><label for="m-level">How much to hide</label><select id="m-level"><option value="strict" ${state.level === 'strict' ? 'selected' : ''}>Strict (recommended)</option><option value="standard" ${state.level === 'standard' ? 'selected' : ''}>Standard</option></select></div></div>
-        <p class="small hint mb-3">Strict also hides dates, amounts and places. Standard hides names and numbers only.</p>
-        <div class="pair"><div class="field"><label for="m-pw">Matter password</label><input type="password" id="m-pw" autocomplete="new-password"><span class="small hint">10 characters or more</span></div>
+        <div class="field"><label for="m-level">How much to hide</label><select id="m-level"><option value="strict" ${state.level === 'strict' ? 'selected' : ''}>Strict (recommended)</option><option value="standard" ${state.level === 'standard' ? 'selected' : ''}>Standard</option></select><span class="small hint">Strict also hides dates, amounts and places.</span></div></div>
+        <div class="pair"><div class="field"><label for="m-pw">Matter password <span class="muted small">(10 characters or more)</span></label><input type="password" id="m-pw" autocomplete="new-password"></div>
         <div class="field"><label for="m-pw2">Type it again</label><input type="password" id="m-pw2" autocomplete="new-password"${mismatch ? ' class="invalid" aria-invalid="true"' : ''}></div></div>
-        <button class="btn primary" id="m-create" type="button">Create matter</button>`;
+        <div class="row"><button class="btn primary" id="m-create" type="button" disabled>${icon('lock')}Create matter</button><span id="m-create-why">${reason('Type the password in both boxes')}</span></div>`;
+      const typed = () => {
+        const ok = !!(document.getElementById('m-pw').value && document.getElementById('m-pw2').value);
+        const b = document.getElementById('m-create');
+        b.disabled = !ok;
+        b.querySelector('svg')?.toggleAttribute('hidden', ok);
+        document.getElementById('m-create-why').hidden = ok;
+      };
+      on('#m-pw', 'input', typed);
+      on('#m-pw2', 'input', typed);
       on('#m-create', 'click', async () => {
         const pw = document.getElementById('m-pw').value;
         if (pw !== document.getElementById('m-pw2').value) return matterForm('The two passwords do not match. Type the same password in both boxes.');
@@ -276,7 +348,7 @@
       ${info.remembered && !recovery ? '<p class="small muted mb-3">The password for this matter is remembered on this computer.</p><div class="row"><button class="btn primary" id="m-open-remembered" type="button">Open matter</button><button class="link" id="m-forget" type="button">Forget it</button></div>' : `
       <div class="field"><label for="m-secret">${recovery ? 'Recovery code' : 'Matter password'}</label><input type="${recovery ? 'text' : 'password'}" id="m-secret" autocomplete="off"${error && kind === 'bad' ? ' class="invalid" aria-invalid="true"' : ''}></div>
       ${state.info.canRemember && !recovery ? '<label class="check"><input type="checkbox" id="m-remember"><span>Remember the password on this computer</span></label>' : ''}
-      <div class="row mt-3"><button class="btn primary" id="m-open" type="button">Open matter</button><button class="link" id="m-switch" type="button">${recovery ? 'Use the password instead' : 'Forgot the password? Use the recovery code'}</button></div>`}
+      <div class="row mt-3"><button class="btn primary" id="m-open" type="button" disabled>${icon('lock')}Open matter</button><span id="m-open-why">${reason(recovery ? 'Type the recovery code first' : 'Type the password first')}</span><button class="link" id="m-switch" type="button">${recovery ? 'Use the password instead' : 'Forgot the password? Use the recovery code'}</button></div>`}
       <div id="m-locked" class="mt-3"></div>`;
     const open = async (args) => {
       try {
@@ -298,6 +370,13 @@
     // What was typed, kept for "Take over" (null when the remembered password was used).
     let lastSecret = null;
     on('#m-open', 'click', () => { lastSecret = document.getElementById('m-secret').value; open({ [recovery ? 'recoveryCode' : 'password']: lastSecret, rememberIt: !!document.getElementById('m-remember')?.checked }); });
+    on('#m-secret', 'input', (e) => {
+      const ok = !!e.target.value.trim();
+      const b = document.getElementById('m-open');
+      b.disabled = !ok;
+      b.querySelector('svg')?.toggleAttribute('hidden', ok);
+      document.getElementById('m-open-why').hidden = ok;
+    });
     on('#m-secret', 'keydown', (e) => { if (e.key === 'Enter') document.getElementById('m-open').click(); });
     on('#m-open-remembered', 'click', () => open({ useRemembered: true }));
     on('#m-forget', 'click', async () => { await call('forgetPassword', { dir: state.matterDir }); matterForm(); });
@@ -308,22 +387,26 @@
     state.recovery = made;
     // A new code for a matter that is already open (Matter settings), rather than for a new matter.
     const replaced = !!made.replacedText;
-    show(`<div class="narrow">
+    show(`<div class="narrow has-finish">
       <div class="print-sheet-head"><span class="mark" aria-hidden="true"></span>cloak by Lawgistics: matter recovery code</div>
+      <div class="stage-body">
+      ${replaced ? '' : `<span class="no-print">${stepLine(1, 'Set up', 'Last thing before the next part.')}</span>`}
       <h1>Write down the ${replaced ? 'new ' : ''}recovery code</h1>
-      <p>This code opens the matter if the password is forgotten. <b>It is shown only once.</b> Print it or write it down, and keep it on the paper file or in the safe.</p>
+      <p class="leadline">It is shown only once. Print it or write it down, then tick the box.</p>
+      <div class="no-print">${whatIs('This code opens the matter if the password is forgotten. Keep it on the paper file or in the safe, not with the cloaked copies. <b>If both the password and this code are lost, nobody can open the key.</b> There is no back door.')}</div>
+      <p class="print-only">This code opens the matter if the password is forgotten. If both the password and this code are lost, the key cannot be opened by anyone. There is no back door.</p>
       ${replaced ? '<div class="msg ok no-print" id="old-code-gone"><b>The old recovery code no longer works.</b> Destroy the old sheet.</div>' : ''}
       <dl class="code-meta"><dt>Matter</dt><dd>${esc(made.name || '(no name)')}</dd>${replaced ? `<dt>Replaced</dt><dd>${esc(made.replacedText)}, by ${esc(made.who)}</dd>` : `<dt>Created</dt><dd>${esc(made.createdText)}, by ${esc(made.who)}</dd>`}</dl>
       <div class="code" id="recovery-code" aria-label="Recovery code">${esc(made.recoveryCode)}</div>
-      <p class="msg warn">If both the password and this code are lost, the key cannot be opened by anyone. There is no back door.</p>
       <p class="print-only small">Do not keep this sheet with the cloaked copies or in the matter folder on the computer.</p>
       <div class="row no-print"><button class="btn" id="print" type="button">${icon('print', 'md')}Print this page</button></div>
       <p class="msg warn no-print" id="recovery-wait" hidden>Write the recovery code down first and tick the box. It is shown only once, so Cloak cannot go back to the home screen yet.</p>
       <label class="check no-print mt-4"><input type="checkbox" id="wrote"><span>I have written the ${replaced ? 'new ' : ''}recovery code down</span></label>
-      <p class="no-print mt-3"><button class="btn primary" id="continue" type="button" disabled>${icon('lock')}Continue</button></p>
+      </div>
+      ${actionBar('<span id="continue-why">' + reason('Tick the box to continue') + '</span>', `<button class="btn primary" id="continue" type="button" disabled>${icon('lock')}Continue</button>`)}
     </div>`);
     on('#print', 'click', () => window.print());
-    on('#wrote', 'change', (e) => { const c = document.getElementById('continue'); c.disabled = !e.target.checked; c.querySelector('svg').toggleAttribute('hidden', e.target.checked); });
+    on('#wrote', 'change', (e) => { const c = document.getElementById('continue'); c.disabled = !e.target.checked; c.querySelector('svg').toggleAttribute('hidden', e.target.checked); document.getElementById('continue-why').hidden = e.target.checked; });
     on('#continue', 'click', () => { state.recovery = null; (made.then || state.afterOpen || setup)(); });
   }
 
@@ -338,21 +421,23 @@
     if (!box) return;
     document.getElementById('progress-head').innerHTML = total
       ? `<div class="bigcount"><span class="n">${done}</span><span class="of" id="progress-count">of ${total} files read</span></div><progress value="${done}" max="${total}" aria-label="Files read"></progress>`
-      : '<p class="muted" id="progress-count"><span class="spinner" aria-hidden="true"></span> Looking at the folder…</p>';
-    box.innerHTML = rows.map((r) => `<tr${r.stage === 'reading' ? ' class="is-active"' : ''}><td class="num">${r.index}</td><td>${escL(r.file)}</td><td>${r.ocr ? '<span class="chip ocr">OCR</span>' : ''}</td><td class="stage">${r.stage === 'reading' ? '<span class="spinner" aria-hidden="true"></span> ' : ''}${STAGE[r.stage]}</td></tr>`).join('');
+      : '<p class="muted" id="progress-count">Looking at the folder…</p>';
+    box.innerHTML = rows.slice(-4).map((r) => `<tr${r.stage === 'reading' ? ' class="is-active"' : ''}><td class="num">${r.index}</td><td>${escL(r.file)}</td><td>${r.ocr ? '<span class="chip ocr">OCR</span>' : ''}</td><td class="stage">${r.stage === 'reading' ? '<span class="spinner" aria-hidden="true"></span> ' : ''}${STAGE[r.stage]}</td></tr>`).join('');
   }
 
   async function runCloak() {
     state.progress.clear();
     show(`<div class="wide">
-      ${pageHead('Cloaking…', stepper(2, '', 1), ['Reading every part of every file. Nothing leaves this computer.'])}
+      ${pageHead('Reading your files', stepper(2, '', 1), [], { where: stepLine(2, 'Read', 'Next, you review what Cloak found.'), lead: 'Cloak is reading every part of every file. Nothing leaves this computer.' })}
+      <p class="waitnote" role="status"><span class="spinner" aria-hidden="true"></span><b>Nothing for you to do now.</b> This screen moves on by itself when reading is finished.</p>
       <div id="progress-head"></div>
-      <div class="mt-4"><table class="progress-table"><thead><tr><th>#</th><th>File</th><th>OCR</th><th>Progress</th></tr></thead><tbody id="progress"></tbody></table></div>
+      <div class="mt-4"><table class="progress-table"><caption class="vh">The files being read</caption><tbody id="progress"></tbody></table></div>
     </div>`);
     drawProgress();
     try {
       const r = await call('cloak', { folder: state.folder, options: state.options, manualSource: state.manualSource, setup: { client: state.client, others: state.others, testMatter: state.testMatter } });
       state.review = r.review;
+      state.reviewTotal = null;
       state.seconds = r.seconds;
       state.tab = r.review.unsure.length ? 'unsure' : r.review.merges.length + r.review.shortForms.length ? 'joined' : 'files';
       review();
@@ -390,25 +475,47 @@
     const joined = d.merges.length + d.shortForms.length;
     const c = d.doubleCheck || { ran: false };
     const passed = !!(d.complete && c.ran && c.passed);
+    const toDecide = d.unsure.length + joined;
+    // The one thing to do now, and which tab it is on.
+    const now = !d.complete
+      ? (d.unsure.length ? { text: `decide the ${plural(d.unsure.length, 'word', 'words')} Cloak is not sure about`, tab: 'unsure' }
+        : joined ? { text: `confirm the ${plural(joined, 'joined name', 'joined names')}`, tab: 'joined' }
+        : { text: 'finish the review', tab: null })
+      : state.exported ? { text: 'nothing more to do. Your cloaked copies are ready', tab: null, done: true }
+      : !c.ran ? { text: 'run the double check', tab: 'check' }
+      : !c.passed ? { text: `decide the ${plural(c.counts.undecided, 'finding', 'findings')} the double check found`, tab: 'check' }
+      : { text: 'export the cloaked copies', tab: null };
     const tab = (id, label, n, todo, short) => {
-      const cls = todo && typeof n === 'number' ? (n ? 'todo' : 'done') : '';
+      const cls = `${todo && typeof n === 'number' ? (n ? 'todo' : 'done') : ''}${id === now.tab ? ' next' : ''}`;
       return `<button class="tab ${cls}" type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${short ? `<span class="t-full">${label}</span><span class="t-short">${short}</span>` : label}${n === '' ? '' : `<span class="n"><span>${typeof n === 'number' ? num(n) : n}</span></span>`}</button>`;
     };
     const willExport = d.files.filter((f) => f.willExport).length;
     const blocked = d.files.filter((f) => !f.willExport && f.status !== 'container').length;
-    const toDecide = d.unsure.length + joined;
     const [at, count] = !d.complete ? [3, toDecide ? `${toDecide} to decide` : ''] : state.exported ? [6, ''] : passed ? [5, ''] : [4, c.ran && c.counts.undecided ? `${c.counts.undecided} to decide` : ''];
+    if (state.reviewTotal == null || toDecide > state.reviewTotal) state.reviewTotal = toDecide;
+    const needCheck = d.files.filter((f) => f.status === 'manual' && !f.checkedBy).length;
     const meta = [`${icon('file')}${plural(d.files.length, 'file', 'files')} read in ${state.seconds.toFixed(1)} seconds`];
     if (d.source && d.source.label) meta.push(`${icon('cloud')}Source: ${esc(d.source.kind)}${d.source.workspace_path ? `, workspace path ${esc(d.source.workspace_path)}` : ''}, read only`);
     meta.push(state.exported ? `${icon('out')}Exported` : `${icon('out')}Nothing has been exported`);
+    const REVIEW_HEAD = {
+      3: ['Check the result', stepLine(3, 'Review', 'After this: the double check.')],
+      4: [c.ran ? 'Decide the findings' : 'Run the double check', stepLine(4, 'Double check', 'After this: export.')],
+      5: ['Export the cloaked copies', stepLine(5, 'Export', 'After this: use your AI, then Restore a draft.')],
+      6: ['Your cloaked copies are ready', '<p class="where"><b>All 5 steps are done.</b> <span class="then">Next: use the cloaked copies with your AI, then Restore a draft.</span></p>'],
+    }[at];
+    const nowLine = `<b>${now.done ? 'Done' : 'Now'}:</b> ${esc(now.text)}.${now.tab && now.tab !== state.tab ? ` <button class="link" type="button" data-blocker-tab="${now.tab}">Open it</button>` : ''}${needCheck && !now.done ? ` <span class="nowsub">${plural(needCheck, 'file needs', 'files need')} a manual check (<button class="link" type="button" data-blocker-tab="files">see</button>); unchecked files are held back.</span>` : ''}`;
+    const total = Math.max(state.reviewTotal || 0, toDecide);
+    const decidedN = total - toDecide;
+    const prog = !d.complete && total ? `<div class="reviewprog"><progress value="${decidedN}" max="${total}" aria-label="Decided so far"></progress><span class="num" id="review-progress">${num(decidedN)} of ${num(total)} decided</span></div>` : '';
     show(`<div class="wide has-finish">
-      ${pageHead('Review', stepper(at, count), meta)}
+      ${pageHead(REVIEW_HEAD[0], stepper(at, count), meta, { where: REVIEW_HEAD[1], lead: nowLine })}
+      ${prog}
       ${screenNote('review')}
       ${error ? message(error) : ''}${notice ? message(notice, 'warn') : ''}
       <div class="card slim">
         <div class="addbar"><label for="add-text">Add a word or name the tool missed</label><input type="text" id="add-text" placeholder="Type it exactly as it appears" autocomplete="off">
           <select id="add-kind" aria-label="What it is"><option value="PERSON">A person</option><option value="COMPANY">A company</option><option value="OTHER">Something else</option></select>
-          <button class="btn primary" id="add-go" type="button">Hide it in every file</button></div>
+          <button class="btn" id="add-go" type="button">Hide it in every file</button></div>
       </div>
       <div class="tabs" role="tablist">
         ${tab('unsure', 'Not sure', d.unsure.length, true)}${tab('joined', 'Joined names', joined, true)}${tab('terms', 'Everything replaced', d.terms.length, false, 'Replaced')}${d.facts?.length ? tab('facts', 'Hidden facts', d.facts.length, false, 'Facts') : ''}${tab('chrono', 'Chronology', state.chrono ? state.chrono.dated : '')}${tab('files', 'Files', d.files.length)}${tab('check', 'Double check', d.doubleCheck?.ran ? d.doubleCheck.counts.undecided : '', true)}
@@ -445,20 +552,23 @@
     on('#export', 'click', doExport('all'));
     on('#export-chrono', 'click', doExport('chronology'));
     on('#run-check', 'click', () => { state.tab = 'check'; runCheck(); });
+    on('#finish-home', 'click', () => goHome());
     ({ unsure: panelUnsure, joined: panelJoined, terms: panelTerms, facts: panelFacts, chrono: panelChronology, files: panelFiles, check: panelCheck })[state.tab]();
   }
 
-  // The finish bar, always at the foot: what is left, what will leave the computer, and the next step. Blockers are buttons that jump to the work.
+  // The finish bar, always at the foot: what is left, what will leave the computer, and the one next step in the dark button.
   function finishBar(d, willExport, blocked) {
     const leaves = `<div class="leaves"><span>On export</span><b>${plural(willExport, 'file leaves', 'files leave')}</b>${blocked ? `<span>${blocked} held back</span>` : ''}</div>`;
     if (!d.complete) {
       const list = blockerList(d);
       const buttons = list.map((b) => `<button class="blocker" type="button" data-blocker-tab="${b.tab}" aria-label="${esc(b.aria)}"><b>${num(b.n)}</b> ${b.label}</button>`).join('');
       const more = list.length > 1 ? `<button class="blocker more" type="button" data-blocker-tab="${list[0].tab}" aria-label="${list.length - 1} more things to finish. Open the first."><b>+${list.length - 1}</b> more</button>` : '';
+      const n = d.unsure.length + d.merges.length + d.shortForms.length;
+      const label = !list.length ? 'Finish review' : d.unsure.length && n === d.unsure.length ? `Decide ${n} more ${n === 1 ? 'word' : 'words'}` : !d.unsure.length ? `Confirm ${n} more ${n === 1 ? 'joined name' : 'joined names'}` : `Decide ${n} more ${n === 1 ? 'thing' : 'things'}`;
       return `<div class="finish ${list.length ? 'is-blocked' : 'is-ready'}${list.length > 2 ? ' many' : ''}">
         <div class="finish-note" id="finish-note">${list.length ? `<span class="finish-lead">Before you can finish</span><div class="blockers">${buttons}${more}</div>` : `<span class="finish-lead">Everything is decided</span><span>${plural(willExport, 'file', 'files')} will be exported${blocked ? ` and ${blocked} held back` : ''}.</span>`}</div>
         ${leaves}
-        <div class="row"><button class="btn primary" id="finish" type="button" ${list.length ? 'disabled' : ''}>${list.length ? icon('lock') : ''}Finish review</button></div></div>`;
+        <div class="row"><button class="btn primary" id="finish" type="button" ${list.length ? 'disabled' : ''}>${list.length ? icon('lock') : ''}${label}</button></div></div>`;
     }
     const c = d.doubleCheck || { ran: false };
     const passed = c.ran && c.passed;
@@ -466,16 +576,25 @@
     const note = !c.ran ? '<span class="long" id="check-state">Next: the double check. It also runs when you export.</span>'
       : passed ? `<span class="chip cloaked" id="check-state">Double check passed</span><span class="long">${esc(c.whenText)}.${c.counts.places ? ` ${plural(c.counts.places, 'finding', 'findings')} marked fine by a person.` : ' Nothing left to decide.'}${c.hidden ? ` ${plural(c.hidden, 'finding', 'findings')} hidden during the check.` : ''}</span>`
         : `<span class="long" id="check-state">Double check: ${c.counts.undecided} to decide.</span>`;
+    // The export buttons: the dark one only when export is the next step.
+    const dis = undecided ? ' disabled' : '';
+    const primaryExport = passed && !state.exported;
     const exporting = state.chrono?.confirmed
-      ? `<button class="btn ${passed ? 'primary' : ''}" id="export-chrono" type="button">${icon('out')}<span class="c-full">Export the chronology only (recommended)</span><span class="c-short">Chronology only</span></button><button class="btn" id="export" type="button"><span class="c-full">Export all files…</span><span class="c-short">All files…</span></button>`
-      : `<button class="btn ${passed ? 'primary' : ''}" id="export" type="button">${icon('out')}<span class="c-full">Export cloaked copies…</span><span class="c-short">Export…</span></button>`;
+      ? `<button class="btn" id="export" type="button"${dis}><span class="c-full">Export all files…</span><span class="c-short">All files…</span></button><button class="btn ${primaryExport ? 'primary' : ''}" id="export-chrono" type="button"${dis}>${icon('out')}<span class="c-full">Export the chronology only (recommended)</span><span class="c-short">Chronology only</span></button>`
+      : `<button class="btn ${primaryExport ? 'primary' : ''}" id="export" type="button"${dis}>${icon('out')}<span class="c-full">${state.exported ? 'Export again…' : 'Export cloaked copies…'}</span><span class="c-short">Export…</span></button>`;
     const lead = state.exported ? 'Exported' : undecided ? 'Export waits' : 'Review finished';
     const by = state.exported || undecided || passed ? '' : `<span class="long">by ${esc(d.complete.by)} on ${esc(d.complete.whenText)}.</span>`;
     const blockersHtml = undecided ? `<div class="blockers"><button class="blocker" type="button" data-blocker-tab="check" aria-label="${plural(undecided, 'finding', 'findings')} in ${plural(c.counts.filesFailing, 'file', 'files')} to decide"><b>${undecided}</b> ${undecided === 1 ? 'finding' : 'findings'} in ${plural(c.counts.filesFailing, 'file', 'files')}</button></div>` : '';
+    const again = `<button class="btn" id="run-check" type="button" ${state.checking ? 'disabled' : ''}>${c.ran ? 'Run the double check again' : 'Run the double check'}</button>`;
+    let buttons;
+    if (state.exported) buttons = `${again}${exporting}<button class="btn primary" id="finish-home" type="button">Finish and go Home</button>`;
+    else if (!c.ran) buttons = `${exporting}<button class="btn primary" id="run-check" type="button" ${state.checking ? 'disabled' : ''}>Run the double check</button>`;
+    else if (undecided) buttons = `${again}${state.tab === 'check' ? `<button class="btn primary" id="decide-findings" type="button" disabled>${icon('lock')}Decide ${undecided} more ${undecided === 1 ? 'finding' : 'findings'}</button>` : `<button class="btn primary" id="decide-findings" type="button" data-blocker-tab="check">Decide ${undecided} ${undecided === 1 ? 'finding' : 'findings'}</button>`}`;
+    else buttons = `${again}${exporting}`;
     return `<div class="finish ${state.exported ? 'is-exported' : undecided ? 'is-blocked' : passed ? 'is-ready' : 'is-done'}">
       <div class="finish-note" id="finish-note"><span class="finish-lead">${lead}</span>${by}${note}${blockersHtml}</div>
       ${leaves}
-      <div class="row"><button class="btn ${passed ? '' : 'primary'}" id="run-check" type="button" ${state.checking ? 'disabled' : ''}>${c.ran ? 'Run the double check again' : 'Run the double check'}</button>${exporting}</div></div>`;
+      <div class="row">${buttons}</div></div>`;
   }
 
   function panel(html) { document.getElementById('panel').innerHTML = html; }
@@ -494,7 +613,7 @@
     const d = state.review;
     if (!d.unsure.length) return panel(empty('check', 'Nothing left to decide', 'Nothing left that the tool is unsure about.'));
     panel(`<div class="decide">
-      <div class="decide-head"><span><b>${plural(d.unsure.length, 'word', 'words')}</b> to decide. Your answer applies to every file and is remembered for this matter.</span></div>
+      <div class="decide-head"><span><b>${plural(d.unsure.length, 'word', 'words')}</b> to decide. Each answer applies to every file.</span></div>
       ${d.unsure.map((u, i) => `<div class="decide-row"><div class="what"><div class="word"><b>${escL(u.text)}</b>${scriptChip(u.text)}</div>
         ${u.examples.slice(0, 1).map((x) => `<div class="example">${excerpt(x, u.text)}</div>`).join('')}
         <div class="meta">${u.where ? `<span class="where">${escL(u.where)}${u.files > 1 ? ` and ${u.files - 1} more` : ''}</span>` : ''}<span><b>${num(u.places)}</b> ${u.places === 1 ? 'place' : 'places'} in <b>${num(u.files)}</b> ${u.files === 1 ? 'file' : 'files'}</span></div></div>
@@ -514,16 +633,16 @@
     const grouped = new Set([...groups].filter(([, list]) => list.length >= 2).map(([into]) => into));
     const single = d.merges.filter((m) => !(m.onlyPunctuation && grouped.has(m.into)));
     const acts = (yes, no) => `<td class="act"><div class="row tight">${yes}${no}</div></td>`;
-    panel(`<p class="muted small mb-3 panel-intro">The tool gave these the same tag because they look like the same person or company. Confirm each one, or split it off.</p>
+    panel(`<p class="muted small mb-3 panel-intro">These got the same tag because they look alike. Confirm each one, or split it off.</p>
       ${[...grouped].map((into) => { const list = groups.get(into); return `<div class="card group-card"><div class="row between"><div><b>${plural(list.length, 'variant', 'variants')} of ${escL(list[0].intoValue)}</b> ${tagHtml(into)}
         <div class="small muted mt-2 gc-sub">These differ only in punctuation or spacing:</div>
         <div class="taglist mt-2">${list.map((m) => `<span class="chip kind">${escL(m.value)}</span>`).join('')}</div></div>
-        <button class="btn small primary" data-group="${esc(into)}" type="button">Confirm all ${list.length} in this group</button></div></div>`; }).join('')}
+        <button class="btn small suggest" data-group="${esc(into)}" type="button">Confirm all ${list.length} in this group</button></div></div>`; }).join('')}
       ${single.length || d.shortForms.length ? `<table class="joined-table"><thead><tr><th>This</th><th>was joined to</th><th>Why</th><th></th></tr></thead><tbody>
       ${single.map((m) => `<tr><td><b>${escL(m.value)}</b><br>${tagHtml(m.tag)}</td><td>${escL(m.intoValue)}<br>${tagHtml(m.into)}</td><td class="small why">${esc(m.reason)}</td>
-        ${acts(`<button class="btn small primary" data-same="${esc(m.tag)}" type="button">Same</button>`, `<button class="btn small" data-split="${esc(m.tag)}" type="button">Different: split</button>`)}</tr>`).join('')}
+        ${acts(`<button class="btn small suggest" data-same="${esc(m.tag)}" type="button">Same</button>`, `<button class="btn small" data-split="${esc(m.tag)}" type="button">Different: split</button>`)}</tr>`).join('')}
       ${d.shortForms.map((a, i) => `<tr><td><b>${escL(a.value)}</b><br>${tagHtml(a.tag)}</td><td>${escL(a.belongsToValue)}<br>${tagHtml(a.belongsTo)}</td><td class="small why">This short form could also mean ${escL(a.alsoValue)}.</td>
-        ${acts(`<button class="btn small primary" data-short-ok="${i}" type="button">That's right</button>`, `<button class="btn small" data-short-split="${i}" type="button">Give it its own tag</button>`)}</tr>`).join('')}
+        ${acts(`<button class="btn small suggest" data-short-ok="${i}" type="button">That's right</button>`, `<button class="btn small" data-short-split="${i}" type="button">Give it its own tag</button>`)}</tr>`).join('')}
       </tbody></table>` : ''}`);
     on('[data-group]', 'click', (e) => act({ type: 'confirmGroup', into: e.currentTarget.dataset.group }));
     on('[data-same]', 'click', (e) => act({ type: 'confirmMerge', tag: e.currentTarget.dataset.same }));
@@ -606,7 +725,7 @@
       <td>${escL(f.name)}${f.inside ? `<span class="reason">${esc(f.inside)}</span>` : ''}${f.reasons.map((r) => `<span class="reason">${esc(r)}</span>`).join('')}</td>
       <td class="nowrap res"><span class="chip ${f.status}">${STATUS[f.status] || esc(f.status)}</span>${f.nonLatinShowing ? `<div class="mt-2"><span class="chip manual">${f.nonLatinShowing} non-Latin character${f.nonLatinShowing === 1 ? '' : 's'} showing</span></div>` : ''}${f.nonLatinHidden ? '<div class="mt-2"><span class="chip cloaked">Non-Latin text hidden</span></div>' : ''}${f.checkedBy ? `<span class="reason">Checked by ${esc(f.checkedBy.by)}<br>${esc(f.checkedBy.whenText)}</span>` : ''}</td>
       <td class="small nowrap read">${f.found ? `<span class="rd">${f.read} of ${f.found} ${esc(f.unit)}</span>` : ''}${f.characters ? `<span class="rd">${f.characters.toLocaleString()} characters</span>` : ''}${f.ocr.length ? `<span class="rd"><span class="chip ocr">OCR</span> ${esc(f.ocr.join(', '))}</span>` : ''}${f.fromCache ? '<span class="rd muted">not re-read (unchanged)</span>' : ''}</td>
-      <td>${f.nonLatinShowing ? `<div class="row tight"><button class="btn small primary" data-hide-nl="${f.number}" type="button">Hide all non-Latin text</button>` : ''}${f.status === 'manual' && !f.checkedBy ? `<button class="btn small ${f.nonLatinShowing ? '' : 'primary'}" data-check="${f.number}" type="button">Check this file…</button>` : f.status === 'cloaked' || f.checkedBy ? `<button class="btn small" data-view="${f.number}" type="button">View cloaked text</button>` : ''}${f.nonLatinShowing ? '</div>' : ''}</td></tr>`;
+      <td>${f.nonLatinShowing ? `<div class="row tight"><button class="btn small suggest" data-hide-nl="${f.number}" type="button">Hide all non-Latin text</button>` : ''}${f.status === 'manual' && !f.checkedBy ? `<button class="btn small ${f.nonLatinShowing ? '' : 'suggest'}" data-check="${f.number}" type="button">Check this file…</button>` : f.status === 'cloaked' || f.checkedBy ? `<button class="btn small" data-view="${f.number}" type="button">View cloaked text</button>` : ''}${f.nonLatinShowing ? '</div>' : ''}</td></tr>`;
     panel(`<div class="tablebar"><label class="vh" for="filesearch">Find a file</label><input type="search" id="filesearch" placeholder="Find a file by name" value="${esc(state.fileSearch)}" autocomplete="off"><div class="filters" role="group" aria-label="Show">${FILE_FILTERS.map(([id, label, test]) => `<button class="filter" type="button" data-file-filter="${id}" aria-pressed="${filter[0] === id}">${label}<b>${num(d.files.filter(test).length)}</b></button>`).join('')}</div></div>
       ${list.length ? `<table class="files-table"><thead><tr><th class="num">#</th><th>File</th><th>Result</th><th>Read</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`
         : empty('search', q ? `No file matches “${state.fileSearch}”` : 'No files here', q ? `Try part of the file name, or clear the filter to see all ${num(d.files.length)} files.` : 'No file is in this group.', '<button class="btn small mt-2" id="clear-files" type="button">Clear the search</button>')}
@@ -667,7 +786,7 @@
 
   async function panelFacts() {
     const d = state.review;
-    panel(`<p class="muted small mb-3 panel-intro">These dates, amounts, reference numbers, places and titles are hidden because this matter is Strict. They are kept apart from the names. Show one only if a draft needs it: the matter records who did it and when.</p>
+    panel(`<p class="muted small mb-3 panel-intro">Hidden because this matter is Strict. Show one only if a draft needs it; the matter records who did it.</p>
       <table><thead><tr><th>Tag</th><th>What</th><th>As written</th><th class="num">Where</th><th></th></tr></thead><tbody>${d.facts.map((r, i) => `<tr>
         <td class="nowrap">${tagHtml(r.tag)}</td><td>${esc(KIND_WORDS[r.kind] || r.kind)}</td>
         <td>${r.forms.map((f) => `${escL(f.surface)} <span class="muted small">${plural(f.count, 'place', 'places')}</span>`).join('<br>')}</td>
@@ -721,7 +840,7 @@
   function drawChronology(error) {
     const c = state.chrono;
     if (!c) {
-      panel(empty('clock', 'No chronology yet', 'Cloak reads every sentence with a date, an amount of money or a named person or company, and puts them in one table sorted by date. Rows about the same event are grouped, and rows that disagree are flagged. No AI is used.', '<button class="btn primary mt-3" id="chrono-build" type="button">Build the chronology</button>'));
+      panel(`${empty('clock', 'No chronology yet', 'Cloak can put every dated sentence in one table, sorted by date.', '<button class="btn primary mt-3" id="chrono-build" type="button">Build the chronology</button>')}${whatIs('Cloak reads every sentence with a date, an amount of money or a named person or company, and puts them in one table sorted by date. Rows about the same event are grouped, and rows that disagree are flagged. No AI is used.')}`);
       return on('#chrono-build', 'click', async () => {
         try { state.chrono = await call('chronology', { build: true, undated: state.showUndated }); state.review = await call('review'); review(); } catch (err) { drawChronology(); panel(`${message(err.message)}${document.getElementById('panel').innerHTML}`); }
       });
@@ -737,7 +856,7 @@
         <td class="event">${escL(r.event)}${r.group ? ` <span class="chip group">same event ${esc(r.group)}</span>` : ''}${r.conflict ? `<div class="conflict">possible conflict: ${esc(r.conflict.why.join('; '))}</div>` : ''}${r.relative.length ? `<div class="small muted">relative date: ${esc(r.relative.join('; '))}</div>` : ''}</td>
         <td class="people">${people(r)}</td><td class="source">${r.source.map(escL).join('<br>')}</td>
         <td><div class="row-actions"><button class="btn small" data-edit="${esc(r.id)}" type="button">Edit</button><button class="btn small danger" data-delete="${esc(r.id)}" type="button">Delete</button></div></td></tr>`).join('')}</tbody></table>
-      <div class="card confirm-card" id="chrono-confirm">${c.confirmed ? `<span class="chip cloaked">Confirmed</span> by ${esc(c.confirmed.by)} on ${esc(c.confirmed.whenText)}. Any change takes the confirmation away.` : `<p>When the table is right, confirm it. The confirmed table is exported as its own cloaked document, and is the recommended thing to send for drafting.</p><button class="btn primary" id="chrono-confirm-go" type="button">Confirm the chronology</button>`}</div>`);
+      <div class="card confirm-card" id="chrono-confirm">${c.confirmed ? `<span class="chip cloaked">Confirmed</span> by ${esc(c.confirmed.by)} on ${esc(c.confirmed.whenText)}. Any change takes the confirmation away.` : `<p><b>Now:</b> check the rows, then confirm the chronology.${whatIs('The confirmed table is exported as its own cloaked document, and is the recommended thing to send for drafting. Any change takes the confirmation away.')}</p><button class="btn primary" id="chrono-confirm-go" type="button">Confirm the chronology</button>`}</div>`);
     on('#toggle-undated', 'click', () => { state.showUndated = !state.showUndated; panelChronology(); });
     const picked = () => [...main.querySelectorAll('[data-pick]:checked')].map((x) => x.dataset.pick);
     on('[data-pick]', 'change', (e) => {
@@ -815,18 +934,20 @@
 
   function drawCheck() {
     const c = state.check?.ran ? state.check : null;
-    const intro = '<p class="muted small mb-3 dc-intro">A second, separate check of everything that would be exported: each cloaked copy, the context sheet, the chronology, the file names and the report. It looks again for every value in the key (in any format), for numbers that look like an NRIC, phone, account or case number, and for anything that still looks like a name, in every part of every file. No AI is used. For each finding, hide it or say it is fine. Export waits until every file passes or every finding is decided.</p>';
+    const intro = whatIs('A second, separate check of everything that would be exported: each cloaked copy, the context sheet, the chronology, the file names and the report. It looks again for every value in the key (in any format), for numbers that look like an NRIC, phone, account or case number, and for anything that still looks like a name, in every part of every file. No AI is used. For each finding, hide it or say it is fine. Export waits until every file passes or every finding is decided.', 'What is the double check?');
     if (!c) {
-      panel(`${intro}<button class="btn primary" id="check-go" type="button">Run the double check</button>`);
-      return on('#check-go', 'click', runCheck);
+      panel(`<div class="result is-todo" id="check-idle"><p class="result-line">Not run yet.</p><p class="result-sub">Press <b>Run the double check</b> below. It reads exactly what would be exported.</p></div>${intro}`);
+      return;
     }
     const where = (p) => `<div class="place"><div class="loc"><b>${escL(p.title)}</b><span class="vh"> · </span>${esc(p.part)} · line ${p.line}</div><div class="excerpt">${langRuns(`${tags(p.excerpt.slice(0, p.mark[0]))}<span class="found">${esc(p.excerpt.slice(p.mark[0], p.mark[1]))}</span>${tags(p.excerpt.slice(p.mark[1]))}`)}</div></div>`;
     const decided = (g) => g.places.find((p) => p.decided)?.decided;
     // Files that fail come first; the findings come before the list of files.
     const units = [...c.units.filter((u) => u.status === 'fail'), ...c.units.filter((u) => u.status !== 'fail')];
     const failing = c.counts.filesFailing;
-    panel(`${intro}
-      <p id="check-summary" class="mb-3">${c.passed ? '<span class="chip cloaked">Passed</span>' : '<span class="chip partial">Not passed yet</span>'} Checked ${esc(c.whenText)} by ${esc(c.by)}: ${plural(c.counts.files, 'file', 'files')}, ${plural(c.counts.places, 'finding', 'findings')}${c.counts.undecided ? `, <b>${c.counts.undecided} still to decide</b>` : ''}.</p>
+    panel(`<div id="check-summary" class="result ${c.passed ? 'is-pass' : 'is-todo'}">${c.passed ? '<span class="chip cloaked">Passed</span>' : '<span class="chip partial">Not passed yet</span>'}
+        <p class="result-line">${c.passed ? 'Passed. Nothing is left to decide.' : `${plural(c.counts.undecided, 'thing', 'things')} to decide.`}</p>
+        <p class="result-sub">${c.passed ? 'You can export now.' : 'Hide each one, or say it is fine. Export waits until every one is decided.'} <span class="muted">Checked ${esc(c.whenText)} by ${esc(c.by)}: ${plural(c.counts.files, 'file', 'files')}, ${plural(c.counts.places, 'finding', 'findings')}.</span></p></div>
+      ${intro}
       <div class="dc-stats"><div class="dc-stat"><span class="n">${num(c.counts.files)}</span><span class="l">files checked</span></div><div class="dc-stat good"><span class="n">${num(c.counts.files - failing)}</span><span class="l">passed</span></div><div class="dc-stat"><span class="n">${num(failing)}</span><span class="l">failed</span></div><div class="dc-stat${c.counts.undecided ? ' todo' : ''}"><span class="n">${num(c.counts.undecided)}</span><span class="l">findings still to decide</span></div></div>
       <p class="show-real mb-3">${icon('eye', 'md')}The real words show on this screen only. Nothing here is exported.</p>
       <div class="dc-layout"><aside class="dc-files" aria-label="Files"><div class="head"><span>Files</span><span>fails first</span></div>
@@ -858,18 +979,19 @@
 
   function restoreStart(error) {
     state.afterOpen = restoreScreen;
-    show(`<div class="narrow">
-      <h1>Restore a draft</h1>
+    show(`<div class="narrow has-finish">
+      <div class="stage-body">
+      <p class="where"><b>Restore a draft, step 1 of 2.</b> <span class="then">Next: paste the draft.</span></p>
+      <h1>Open the matter</h1>
+      <p class="leadline">Choose the matter folder the draft was made from, then open it.</p>
+      ${whatIs('The matter folder holds the key that says which tag stands for which real detail. Choose it, then open it with the matter password or the recovery code. This runs on this computer only.')}
       ${tip('restore')}
-      <p class="muted">Put the real details back into a draft that has tags in it. This runs on this computer only.</p>
       ${error ? message(error) : ''}
-      <div class="card mt-4">
-        <h2><span class="step-no" aria-hidden="true">1</span>The matter</h2>
-        <p class="sub">Choose the folder that holds the matter's key, and open it with the password or the recovery code.</p>
-        <div class="row"><button class="btn" id="pick-matter" type="button">${icon('key', 'md')}Choose matter folder…</button>${state.matterDir ? `<span class="path" id="matter-path">${esc(state.matterDir)}</span>` : ''}</div>
-        <div id="matter-form" class="mt-3"></div>
+      ${state.matterDir ? `<p class="crumbs">Matter folder: <span class="path inline" id="matter-path">${esc(state.matterDir)}</span> <button class="link" id="pick-matter" type="button">Choose a different folder</button></p>`
+        : `<div class="row"><button class="btn primary" id="pick-matter" type="button">${icon('key', 'md')}Choose the matter folder…</button></div>`}
+      <div id="matter-form" class="mt-3"></div>
       </div>
-      <div class="row"><button class="btn" id="back" type="button">Back</button></div>
+      ${actionBar('', '<button class="btn" id="back" type="button">Back</button>')}
     </div>`);
     on('#back', 'click', async () => { if (pending) return; await call('closeMatter').catch(() => {}); matterClosed(); state.afterOpen = null; home(); });
     on('#pick-matter', 'click', async () => {
@@ -920,29 +1042,30 @@
 
   function restoreScreen(error) {
     const r = state.restoreResult;
-    const tick = (ok) => (ok ? icon('check', 'lg') : '');
     const hasDraft = !!state.draft.trim();
-    show(`<div class="wide">
-      ${pageHead('Restore a draft')}
-      ${screenNote('draft')}
+    show(`<div class="wide has-finish">
+      <div class="stage-body">
+      ${pageHead(r ? 'The result' : 'Paste the draft', '', [], { where: r ? '<p class="where"><b>Restore a draft: the result.</b></p>' : '<p class="where"><b>Restore a draft, step 2 of 2.</b> <span class="then">Next: read the result.</span></p>', lead: r ? '' : 'Paste what the AI wrote, with its tags, or choose a file (.txt, .md or .docx).', what: r ? '' : 'Cloak puts the real details back from the matter\'s key and checks the draft: tags left over or made up, facts that are not in the documents, and sums or dates that do not add up. Choosing the documents folder is optional: it lets Cloak check the draft against the documents. Without it, that check is skipped.' })}
+      ${r ? '' : screenNote('draft')}
       ${error ? message(error) : ''}
-      <div class="matter-strip">
-        <div><span class="tick">${tick(true)}</span><span class="tx"><span class="lbl">The matter</span><span class="val">${esc(state.matter?.name || 'Open')}</span></span></div>
-        <div><span class="tick">${tick(hasDraft)}</span><span class="tx"><span class="lbl">The draft</span><span class="val">${hasDraft ? esc(state.draftName || 'Pasted into the box') : 'Not added yet'}</span></span></div>
-        <div><span class="tick">${tick(!!state.docsFolder)}</span><span class="tx"><span class="lbl">Documents folder</span><span class="val">${state.docsFolder ? esc(baseName(state.docsFolder)) : 'Optional'}</span></span></div>
-      </div>
-      ${r ? '' : `<div class="card">
-        <h2>The draft</h2>
-        <p class="sub">Paste the draft the AI wrote, with its tags, or choose a file (.txt, .md or .docx).</p>
-        <div class="field"><label class="vh" for="draft">The draft</label><textarea id="draft" class="draft-input" rows="10" placeholder="Paste the draft here">${esc(state.draft)}</textarea></div>
+      <p class="crumbs">Matter: <b>${esc(state.matter?.name || 'open')}</b>${state.docsFolder ? `<span class="sep" aria-hidden="true"></span>Documents folder: <span class="path inline" id="docs-path">${esc(state.docsFolder)}</span>` : ''}</p>
+      ${r ? '' : `<div class="field"><label class="vh" for="draft">The draft</label><textarea id="draft" class="draft-input" rows="10" placeholder="Paste the draft here">${esc(state.draft)}</textarea></div>
         <div class="row"><button class="btn" id="pick-draft" type="button">${icon('file', 'md')}Choose a file…</button>
-          <button class="btn" id="pick-docs" type="button">${icon('folder', 'md')}Choose the documents folder…</button>${state.docsFolder ? `<span class="path" id="docs-path">${esc(state.docsFolder)}</span>` : '<span class="small muted">Optional: it lets Cloak check the draft against the documents. Without it, that check is skipped.</span>'}</div>
-        <div class="row mt-4"><button class="btn primary" id="do-restore" type="button">Check and restore</button><button class="btn" id="restore-back" type="button">Done</button></div>
-      </div>`}
+          <button class="btn" id="pick-docs" type="button">${icon('folder', 'md')}${state.docsFolder ? 'Choose another documents folder…' : 'Choose the documents folder (optional)…'}</button></div>`}
       <div id="restore-result">${r ? restoreResultHtml(r) : ''}</div>
-      ${r ? `<div class="row mt-4"><button class="btn" id="change-draft" type="button">Change the draft and check again</button><button class="btn" id="restore-back" type="button">Done</button></div>` : ''}
+      </div>
+      ${r ? actionBar('', '<button class="btn" id="restore-back" type="button">Done</button>')
+        : actionBar(`<span id="restore-why"${hasDraft ? ' hidden' : ''}>${reason('Paste the draft first')}</span>`, `<button class="btn" id="restore-back" type="button">Back</button><button class="btn primary" id="do-restore" type="button"${hasDraft ? '' : ' disabled'}>${hasDraft ? '' : icon('lock')}Check and restore</button>`)}
     </div>`);
-    on('#draft', 'input', (e) => { state.draft = e.target.value; state.draftName = ''; });
+    on('#draft', 'input', (e) => {
+      state.draft = e.target.value;
+      state.draftName = '';
+      const ok = !!e.target.value.trim();
+      const b = document.getElementById('do-restore');
+      b.disabled = !ok;
+      b.querySelector('svg')?.toggleAttribute('hidden', ok);
+      document.getElementById('restore-why').hidden = ok;
+    });
     on('#change-draft', 'click', () => { state.restoreResult = null; restoreScreen(); });
     offerSettings(() => restoreScreen());
     on('#restore-back', 'click', async () => {
@@ -986,21 +1109,31 @@
     // A draft made from another matter: none of its tags are in this key.
     const mismatch = r.result === 'fail' && rep.tagsRestored === 0 && rep.notInKey.length > 0;
     const flagged = new Set(issues.filter((i) => i.paragraph != null).map((i) => String(i.paragraph)));
-    const headline = mismatch ? `<b>This draft does not match this matter's key.</b> None of its ${plural(rep.notInKey.length, 'tag', 'tags')} are in the key, so nothing was put back. The draft was probably made from another matter. Check the matter above, or open another one.`
-      : r.result === 'fail' ? `<b>Do not send this draft yet.</b> ${plural(fails, 'problem', 'problems')} to fix${warns ? `, and ${plural(warns, 'place', 'places')} that need${warns === 1 ? 's' : ''} your eye` : ''}. The checks beside the draft say where.`
-      : r.result === 'warn' ? `<b>${plural(warns, 'place', 'places')} need${warns === 1 ? 's' : ''} your eye.</b> No check failed.`
-      : '<b>No check found a problem.</b> Read the draft through yourself before it goes out.';
+    const big = mismatch ? 'This draft does not match this matter\'s key.'
+      : r.result === 'fail' ? `Do not send this draft yet: ${plural(fails, 'problem', 'problems')} to fix.`
+      : r.result === 'warn' ? `${plural(warns, 'place needs', 'places need')} your eye.`
+      : 'No check found a problem.';
+    const sub = mismatch ? `None of its ${plural(rep.notInKey.length, 'tag', 'tags')} are in the key, so nothing was put back. It was probably made from another matter.`
+      : r.result === 'fail' ? `${warns ? `${plural(warns, 'more place', 'more places')} need${warns === 1 ? 's' : ''} your eye. ` : ''}The checks beside the draft say where.`
+      : r.result === 'warn' ? 'No check failed. Read the marked places, then copy the draft.'
+      : 'Read the draft through yourself before it goes out.';
+    const copyBtn = (primary) => `<button class="btn ${primary ? 'primary' : ''}" id="copy-restored" type="button">${icon('copy')}Copy the restored draft</button>`;
+    const saveBtn = `<button class="btn" id="save-restored" type="button">${icon('save')}Save as…</button>`;
+    const changeBtn = (primary) => `<button class="btn ${primary ? 'primary' : ''}" id="change-draft" type="button">Change the draft and check again</button>`;
+    const actions = mismatch ? '<button class="btn primary" id="other-matter" type="button">Choose another matter</button>'
+      : r.result === 'fail' ? `${copyBtn(false)}${saveBtn}${changeBtn(true)}`
+      : `${changeBtn(false)}${saveBtn}${copyBtn(true)}`;
     const fig = (n, cls) => `fig num${cls === 'bad' ? ' bad' : n === 0 ? ' zero' : cls ? ` ${cls}` : ''}`;
     const para = (i) => (i.paragraph == null ? '' : `<button class="pchip${i.level === 'fail' ? ' bad' : ''}" type="button" data-para="p-${esc(String(i.paragraph).replace(/\s+/g, '-'))}">${/^line /.test(String(i.paragraph)) ? 'Line' : 'Paragraph'} ${esc(String(i.paragraph).replace(/^line /, ''))}</button>`);
     const checks = mismatch ? r.checks.filter((c) => c.issues.length).slice(0, 1) : r.checks;
-    return `<div id="restore-report"><div class="verdict is-${r.result === 'skipped' ? 'warn' : r.result}"><div class="headline"><span class="stamp ${RESULT_STAMP[r.result]} lg" id="restore-overall">${RESULT_WORDS[r.result]}</span><p>${headline}</p></div>
+    return `<div id="restore-report"><div class="verdict is-${r.result === 'skipped' ? 'warn' : r.result}"><div class="headline"><span class="stamp ${RESULT_STAMP[r.result]} lg" id="restore-overall">${RESULT_WORDS[r.result]}</span><p class="result-line">${big}</p><p class="result-sub">${sub}</p><div class="row verdict-actions">${actions}</div></div>
         <div><span class="${fig(rep.tagsRestored, mismatch ? 'bad' : '')}">${num(rep.tagsRestored)}</span><span class="figl">${plural(rep.tagsRestored, 'tag', 'tags')} put back<br>${plural(rep.distinctTags, 'different tag', 'different tags')}</span></div>
         <div><span class="${fig(rep.inKeyNotInDraft.length, 'some')}">${num(rep.inKeyNotInDraft.length)}</span><span class="figl">${rep.inKeyNotInDraft.length === 1 ? 'tag' : 'tags'} in the key, not in the draft${rep.inKeyNotInDraft.length ? tagList(rep.inKeyNotInDraft) : ''}</span></div>
         <div><span class="${fig(rep.notInKey.length, mismatch ? 'bad' : 'some')}">${num(rep.notInKey.length)}</span><span class="figl">${rep.notInKey.length ? 'Tag-like text that is not in the key' : 'No tag-like text outside the key'}${rep.notInKey.length ? tagList(rep.notInKey) : ''}</span></div></div>
       <div class="restore-grid">
         <section class="docpage" aria-labelledby="rd"><div class="docpage-head"><h2 id="rd">${mismatch ? 'The draft as you pasted it' : 'The restored draft'}</h2>
           <span class="legend">${mismatch ? '<span><span class="flagged">Not in the key</span></span>' : '<span><span class="restored">Put back</span> from the key</span><span><span class="flagged">Flagged</span> by a check</span>'}</span>
-          <div class="row tight">${mismatch ? '<button class="btn small primary" id="other-matter" type="button">Choose another matter</button>' : `<button class="btn small primary" id="copy-restored" type="button">${icon('copy')}Copy</button><button class="btn small" id="save-restored" type="button">${icon('save')}Save as…</button>`}</div></div>
+          </div>
           <div class="docpage-body" id="restored-text">${draftPage(r.restored, mismatch ? [] : r.marks || [], flagged)}</div></section>
         <div class="checks">${checks.map((c, ci) => `<section class="check-card"><div class="hd"><span>${esc(c.name)}</span><span class="stamp ${RESULT_STAMP[c.result]}">${RESULT_WORDS[c.result]}</span></div>${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}${ci === 0 && c.translated?.length ? `<p class="note">${plural(c.translated.length, 'form', 'forms')} put back in the language of their sentence (month names, job titles, court names).</p>` : ''}${c.issues.length ? `<ul class="issues">${c.issues.map((i) => `<li>${para(i)}<span>${tags(i.what)}</span></li>`).join('')}</ul>` : ''}${mismatch ? '<p class="note">The other checks were not run: they need the real values.</p>' : ''}</section>`).join('')}</div>
       </div></div>`;
@@ -1015,31 +1148,45 @@
   function matterSettings({ back, recovered = false }) {
     let askForPassword = recovered; // the note asking for a new password, until one is set
     const draw = ({ error, done } = {}) => {
-      show(`<div class="narrow" id="matter-settings">
+      show(`<div class="narrow has-finish" id="matter-settings">
+        <div class="stage-body">
+        <p class="where"><b>Matter settings.</b> <span class="then">Optional: nothing here has to be done.</span></p>
         <h1>Matter settings</h1>
-        <p class="muted">${state.matter?.name ? `<b>${esc(state.matter.name)}</b>. ` : ''}Each change takes effect straight away and is recorded in the matter's log with your name. The log never holds the password or the recovery code.</p>
+        <p class="leadline">${state.matter?.name ? `<b>${esc(state.matter.name)}</b>. ` : ''}Change the password, replace the recovery code, or clear the cache.</p>
+        ${whatIs('Each change takes effect straight away and is recorded in the matter\'s log with your name. The log never holds the password or the recovery code.')}
         ${askForPassword ? '<div class="msg warn" id="recovered-note"><b>You opened this matter with the recovery code.</b> Set a new password now, and tell the people who work on the matter. The recovery code has been out of the safe, so consider replacing it too.</div>' : ''}
         ${error ? message(error) : ''}
         ${done ? `<div class="msg ok" role="status" id="settings-done">${done}</div>` : ''}
         <div class="card">
           <h2>Change the password</h2>
-          <p class="muted small">From now on the new password opens the matter for everyone, and the old one stops working. Cloak does not send it to anyone: tell the people who work on the matter yourself.</p>
-          <div class="field"><label for="s-pw">New password (${state.info.minPasswordLength || 10} characters or more)</label><input type="password" id="s-pw" autocomplete="new-password"></div>
-          <div class="field"><label for="s-pw2">Type the new password again</label><input type="password" id="s-pw2" autocomplete="new-password"></div>
-          <button class="btn primary" id="s-change" type="button">Change the password</button>
+          <p class="muted small">The new password opens the matter for everyone and the old one stops working. Tell the people who work on it yourself.</p>
+          <div class="pair"><div class="field"><label for="s-pw">New password (${state.info.minPasswordLength || 10} characters or more)</label><input type="password" id="s-pw" autocomplete="new-password"></div>
+          <div class="field"><label for="s-pw2">Type the new password again</label><input type="password" id="s-pw2" autocomplete="new-password"></div></div>
+          <div class="row"><button class="btn ${askForPassword ? 'primary' : ''}" id="s-change" type="button" disabled>${icon('lock')}Change the password</button><span id="s-change-why">${reason('Type the new password twice')}</span></div>
         </div>
         <div class="card">
           <h2>Replace the recovery code</h2>
-          <p class="muted small">Do this if the printed code may have been seen, or once it has been used. Cloak makes a new code and shows it once, to print or write down. The old code stops working straight away.</p>
+          <p class="muted small">Do this if the printed code may have been seen, or once it has been used. The old code stops working straight away.</p>
           <button class="btn" id="s-recovery" type="button">Replace the recovery code…</button>
         </div>
         <div class="card">
           <h2>Clear the cache</h2>
-          <p class="muted small">The cache keeps what was read from each file, encrypted, so that files that have not changed are not read again. Clearing it frees space and changes nothing in the key or the review. The next time the folder is cloaked, every file is read again, and scans and pictures go through OCR again, which can take much longer.</p>
-          <button class="btn" id="s-cache" type="button">Clear the cache…</button>
+          <p class="muted small">Frees space. Nothing in the key or the review changes.</p>
+          ${whatIs('The cache keeps what was read from each file, encrypted, so that files that have not changed are not read again. After clearing it, the next time the folder is cloaked every file is read again, and scans and pictures go through OCR again, which can take much longer.')}
+          <button class="btn mt-3" id="s-cache" type="button">Clear the cache…</button>
         </div>
-        <div class="row"><button class="btn" id="s-back" type="button">${recovered ? 'Continue' : 'Back'}</button></div>
+        </div>
+        ${actionBar('', `<button class="btn ${askForPassword ? '' : 'primary'}" id="s-back" type="button">${recovered ? 'Continue' : 'Done'}</button>`)}
       </div>`);
+      const typed = () => {
+        const ok = !!(document.getElementById('s-pw').value && document.getElementById('s-pw2').value);
+        const b = document.getElementById('s-change');
+        b.disabled = !ok;
+        b.querySelector('svg')?.toggleAttribute('hidden', ok);
+        document.getElementById('s-change-why').hidden = ok;
+      };
+      on('#s-pw', 'input', typed);
+      on('#s-pw2', 'input', typed);
       on('#s-back', 'click', () => back());
       on('#s-change', 'click', changePassword);
       on('#s-pw2', 'keydown', (e) => { if (e.key === 'Enter') changePassword(); });
@@ -1093,15 +1240,15 @@
   // A short note on each main screen until it is closed. Closing it is remembered on this computer.
   const TIPS = {
     home: '<b>Start here.</b> New to Cloak? Try the sample matter first.',
-    setup: '<b>This screen sets up a cloaking run.</b> Choose the documents (they are only read, never changed), choose or create the matter that holds the encrypted key, and say who the parties are. Nothing is saved or sent until you finish the review and export.',
-    review: '<b>Check what Cloak found before anything leaves.</b> Work through each tab with an amber number, read any file that needs a manual check, then press Finish review. Nothing has been exported yet.',
-    restore: '<b>This puts the real details back into a draft.</b> Open the matter the draft was made from, then paste the draft. Cloak checks the draft as well. It all happens on this computer.',
+    setup: '<b>One step at a time.</b> Press the dark button when you are ready.',
+    review: '<b>Work through the amber tabs, then finish.</b> Nothing leaves until you export.',
+    restore: '<b>Open the matter, then paste the draft.</b> It all happens on this computer.',
   };
   // While the sample matter is open, these take the place of the tips.
   const SAMPLE_NOTES = {
-    setup: '<b>This is the sample matter.</b> Everything is filled in for you: the ten made-up documents, the matter (already open) and the people in it. Look at what each part asks for, then press <b>Start cloaking</b> at the bottom.',
-    review: '<b>Sample matter.</b> A few words on the <b>Not sure</b> list are names or part of an address: hide those, and mark the rest as fine. Confirm the joined names. On the <b>Files</b> tab, the WhatsApp chat needs a manual check because it has a line in Chinese. Then finish the review and export to the <b>Cloaked copies</b> folder inside the sample folder.',
-    draft: '<b>Trying the sample? Paste a few cloaked lines with their tags here.</b> Open a file in the <b>Cloaked copies</b> folder, copy them, paste them in the box and press <b>Check and restore</b>.',
+    setup: '<b>This is the sample matter.</b> It is all filled in: press <b>Start cloaking</b>.',
+    review: '<b>Sample matter.</b> Hide the names, mark the rest fine, confirm the joined names, check the WhatsApp chat on Files, then finish.',
+    draft: '<b>Trying the sample?</b> Paste a few cloaked lines from the Cloaked copies folder, then press <b>Check and restore</b>.',
   };
   const TIPS_KEY = 'cloak.tipsClosed';
   const tipsClosed = () => { try { return JSON.parse(localStorage.getItem(TIPS_KEY) || '[]'); } catch { return []; } };
@@ -1128,31 +1275,35 @@
     return tip(id);
   }
 
-  const homeExtras = () => `<div class="try-sample"><span class="ico">${icon('book', 'lg')}</span><div>Try a sample matter: ten made-up documents.</div><button class="btn" id="go-sample" data-go-sample type="button">Try a sample matter</button></div>`;
 
   // "Try a sample matter": where to put it and a password; Cloak does the rest.
   async function sampleScreen(error) {
     let s;
     try { s = await call('sampleStart', { parent: state.sampleParent || null }); } catch (err) { s = { refused: err.message }; }
     if (s.parent) state.sampleParent = s.parent;
-    show(`<div class="narrow">
+    show(`<div class="narrow has-finish">
+      <div class="stage-body">
+      <p class="where"><b>Sample matter, step 1 of 2.</b> <span class="then">Next: you see the recovery code.</span></p>
       <h1>Try a sample matter</h1>
-      <p class="muted">${esc(s.about || '')} Cloak copies them into a new folder, creates a test matter for them with the people already filled in, and takes you through cloaking and the review.</p>
+      <p class="leadline">Ten made-up documents to try Cloak on. Choose a password and Cloak does the rest.</p>
+      ${whatIs(`${esc(s.about || '')} Cloak copies them into a new folder, creates a test matter for them with the people already filled in, and takes you through cloaking and the review. Nothing already in that folder is changed.`)}
       ${error ? message(error) : ''}
-      <div class="card mt-4">
-        <h2><span class="step-no" aria-hidden="true">1</span>Where to put it</h2>
-        <p class="sub">Cloak makes a new folder. Nothing already there is changed.</p>
-        <div class="row"><span class="path" id="sample-path">${esc(s.folder || '')}</span><button class="btn" id="sample-place" type="button">${icon('folder', 'md')}Choose another place…</button></div>
-        ${s.refused ? `<div class="msg warn" id="sample-refused" role="status">${esc(s.refused)}</div>` : ''}
-      </div>
-      <div class="card">
-        <h2><span class="step-no" aria-hidden="true">2</span>A password for the sample matter</h2>
-        <p class="sub">Every matter has its own password, 10 characters or more. You need it to open the matter again or to restore a draft. Cloak never saves it.</p>
-        <div class="pair"><div class="field"><label for="sample-pw">Password</label><input type="password" id="sample-pw" autocomplete="new-password"></div>
+      <p class="crumbs">It will be made in <span class="path inline" id="sample-path">${esc(s.folder || '')}</span> <button class="link" id="sample-place" type="button">Choose another place</button></p>
+      ${s.refused ? `<div class="msg warn" id="sample-refused" role="status">${esc(s.refused)}</div>` : ''}
+      <div class="pair mt-3"><div class="field"><label for="sample-pw">Password <span class="muted small">(10 characters or more)</span></label><input type="password" id="sample-pw" autocomplete="new-password"></div>
         <div class="field"><label for="sample-pw2">Type it again</label><input type="password" id="sample-pw2" autocomplete="new-password"></div></div>
       </div>
-      <div class="row"><button class="btn" id="back" type="button">Back</button><button class="btn primary" id="sample-create" type="button" ${s.refused ? 'disabled' : ''}>Create the sample matter</button></div>
+      ${actionBar(`<span id="sample-why"${s.refused ? '' : ''}>${reason(s.refused ? 'Choose another place first' : 'Type the password in both boxes')}</span>`, `<button class="btn" id="back" type="button">Back</button><button class="btn primary" id="sample-create" type="button" disabled>${icon('lock')}Create the sample matter</button>`)}
     </div>`);
+    const typedSample = () => {
+      const ok = !s.refused && !!(document.getElementById('sample-pw').value && document.getElementById('sample-pw2').value);
+      const b = document.getElementById('sample-create');
+      b.disabled = !ok;
+      b.querySelector('svg')?.toggleAttribute('hidden', ok);
+      document.getElementById('sample-why').hidden = ok;
+    };
+    on('#sample-pw', 'input', typedSample);
+    on('#sample-pw2', 'input', typedSample);
     on('#back', 'click', () => home());
     on('#sample-place', 'click', async () => {
       const p = await call('pickFolder', { title: 'Choose where to put the sample matter' });
@@ -1174,19 +1325,18 @@
   }
 
   function sampleCreated(made) {
-    show(`<div class="narrow">
+    show(`<div class="narrow has-finish">
+      <div class="stage-body">
+      <p class="where"><b>Sample matter, step 2 of 2.</b> <span class="then">Next: set-up, already filled in.</span></p>
       <h1>The sample matter is ready</h1>
-      <p>Cloak made this folder:</p>
+      <p class="leadline">Cloak made this folder. Press Continue to start.</p>
       <div class="path mb-3" id="sample-folder">${esc(made.folder)}</div>
-      <ul class="small stack">
-        <li><b>Documents</b>: the ten made-up files. Open them in Word, Excel or a PDF viewer to compare with the cloaked copies later.</li>
-        <li><b>Matter key</b>: the matter, with its encrypted key, its cache and its log.</li>
-        <li><b>Cloaked copies</b>: empty for now. Export the cloaked copies here at the end.</li>
-      </ul>
-      <h2 class="mt-5">The recovery code</h2>
-      <p class="small">Every matter gets a recovery code that opens it if the password is forgotten. It is shown only once. For a real matter, print it or write it down and keep it with the paper file. For the sample you do not need to keep it.</p>
+      ${whatIs('<b>Documents</b>: the ten made-up files. Open them in Word, Excel or a PDF viewer to compare with the cloaked copies later. <b>Matter key</b>: the matter, with its encrypted key, its cache and its log. <b>Cloaked copies</b>: empty for now; you export the cloaked copies here at the end.', 'What is in the folder?')}
+      <h2 class="h-minor mt-4">The recovery code</h2>
+      <p class="small muted">It opens the matter if the password is forgotten and is shown only once. For a real matter you would print it. For the sample you do not need to keep it.</p>
       <div class="code" id="recovery-code">${esc(made.recoveryCode)}</div>
-      <div class="row"><button class="btn primary" id="sample-continue" type="button">Continue</button></div>
+      </div>
+      ${actionBar('', '<button class="btn primary" id="sample-continue" type="button">Continue</button>')}
     </div>`);
     on('#sample-continue', 'click', () => setup());
   }
@@ -1229,7 +1379,15 @@
 
   function helpHow() {
     return `<h2>How Cloak works</h2>
-      <p>Cloak hides client details in a folder of documents before they go to an AI tool, and puts them back into what the AI writes. Everything happens on this computer.</p>
+      <p class="leadline">Hide the details, use your AI, put them back. Everything happens on this computer.</p>
+      <ol class="short-steps">
+        <li><b>1</b> Choose a folder of documents. Cloak replaces names and numbers with tags.</li>
+        <li><b>2</b> Review what it found. Nothing leaves until a person has checked it.</li>
+        <li><b>3</b> Run the double check, then export the cloaked copies.</li>
+        <li><b>4</b> Give the cloaked copies to your AI tool.</li>
+        <li><b>5</b> Paste its draft into Restore a draft to put the real details back.</li>
+      </ol>
+      <details class="more"><summary>Each step in detail</summary>
       <ol class="steps">
         <li><b>Cloak.</b> Choose a folder of documents. Cloak reads every part of every file (Word, PDF, Excel, emails, pictures and text files, with their headers, footnotes, comments, tracked changes and document details) and replaces names and numbers with tags such as ${tagHtml('PERSON_1')} or ${tagHtml('NRIC_2')}. The same person gets the same tag in every file. The originals are only read, never changed.</li>
         <li><b>Review.</b> Nothing leaves until a person has checked it. Decide each word Cloak was not sure about, confirm names it joined together, and read any file that needs a manual check. Then finish the review. Your name and the time are recorded.</li>
@@ -1238,30 +1396,26 @@
         <li><b>Use your AI tool.</b> Give it the cloaked copies only, and ask it to keep every tag exactly as written. It never sees the real details. Its own terms still apply to what you send it, so follow your firm's policy.</li>
         <li><b>Restore.</b> Paste the AI's draft into <b>Restore a draft</b>. Cloak puts the real details back from the matter's key and checks the draft: tags left over or made up, facts that are not in the documents, and sums or dates that do not add up.</li>
       </ol>
-      <h3>Strict and Standard</h3>
+      </details>
+      <details class="more"><summary>Strict and Standard</summary>
       <table><tbody>
         <tr><td>Standard</td><td>Hides people, companies, NRIC and passport numbers, addresses, phone numbers, email addresses, bank accounts, case numbers, land titles and vehicle plates. Dates, amounts and legal provisions are kept unless you tick them.</td></tr>
         <tr><td>Strict (the default)</td><td>Hides all of that, and also blurs facts that could tie the text to a real dispute: dates, amounts of money, reference numbers (contract, invoice, cheque, policy, claim), towns and places, project names, job titles that point to one person, and court and judge names.</td></tr>
       </tbody></table>
       <p class="small">Even Strict cannot hide the shape of a dispute: who sued whom, for what, and in what order. Someone who knows the case may still recognise it. Strict lowers that chance; it does not remove it.</p>
-      <h3>What Cloak cannot see</h3>
-      <p>Cloak works by rules and word lists, not by an AI model. It is not perfect: the review is what makes it safe.</p>
-      <ul>
-        <li><b>Files it cannot read</b> are blocked and listed, and never exported: old Word (.doc), .rtf, old Excel (.xls), PowerPoint, iPhone photos (.heic), archives other than zip, Outlook mailboxes (.pst, .ost), audio, video, and anything password-protected or damaged.</li>
-        <li><b>Parts it does not read</b> are left out of the cloaked copy: email routing headers, the name in a PDF's digital signature, stamps drawn on a page, barcodes and QR codes, a signature or a few handwritten words on a typed page, small or faint text in pictures, and fonts and layout.</li>
-        <li><b>Text it reads but may get wrong:</b> anything read by OCR (scans and pictures), and the reading order of PDF pages set in columns or tables.</li>
-        <li><b>Names it can miss:</b> a name with no clue around it (no title, no bin, binti, a/l or a/p, no ID number beside it) goes on the Not sure list for you to decide; one-word names and nicknames; people described but not named ("the only cardiologist in Kuantan"); names written in Chinese, Tamil or Jawi script (the file is held for a manual check); places and organisations without a company ending, unless they are part of an address.</li>
-        <li><b>Facts Strict can miss:</b> places that are not on its list and have no word such as Taman or Mukim before them; amounts and dates written in words; relative dates ("14 days after the letter"); a month on its own ("in March").</li>
-        <li><b>Not tested yet:</b> Outlook .msg files, scanned Tamil pages, and files kept only in the cloud by OneDrive or Google Drive.</li>
-      </ul>
+      </details>
+      <details class="more"><summary>What Cloak cannot see</summary>
+      ${canMiss()}
+      </details>
       <p><button class="btn small" id="tips-again" type="button">Show the first-time tips again</button></p>`;
   }
 
   function helpData(p) {
     const path = (s) => (s ? `<span class="path inline">${esc(s)}</span>` : '');
     return `<h2>Your data</h2>
+      <p class="leadline">What Cloak keeps, and where. Open a group to see it.</p>
       <div class="msg ok"><b>Nothing leaves this computer.</b> Cloak makes no network connection of any kind. The window can only load its own files, name lookups are switched off, and there is no automatic update and no usage reporting.</div>
-      <h3>In each matter folder (the folder you chose for the matter)</h3>
+      <details class="more"><summary>In each matter folder (the folder you chose for the matter)</summary>
       <table><tbody>
         <tr><td>${code('matter.cloakkey')}</td><td>The key: every tag and the real value it stands for. <b>Encrypted</b> (AES-256-GCM). It opens only with the matter password or the recovery code.</td></tr>
         <tr><td>${code('matter.cloakkey.bak')}</td><td>The previous save of the key, encrypted the same way.</td></tr>
@@ -1269,29 +1423,29 @@
         <tr><td>${code('log.jsonl')}</td><td>Who did what and when, with counts. <b>Not encrypted.</b> It never holds names, numbers or text from the documents.</td></tr>
         <tr><td>${code('matter.lock')}</td><td>Who has the matter open now: their name and the computer's name. Not encrypted. Removed when the matter is closed.</td></tr>
       </tbody></table>
-      ${p.matterDir ? `<p class="small">The open matter's folder: ${path(p.matterDir)}</p>` : ''}
-      <h3>On this computer</h3>
+      ${p.matterDir ? `<p class="small">The open matter's folder: ${path(p.matterDir)}</p>` : ''}</details>
+      <details class="more"><summary>On this computer</summary>
       <table><tbody>
         <tr><td>Your full name</td><td>In ${code('profile.json')} in Cloak's own folder${p.appData ? `: ${path(p.appData)}` : ''}. Not encrypted.</td></tr>
         <tr><td>Remembered passwords</td><td>Only if you tick "Remember the password on this computer". Kept in ${code('remembered.json')} in the same folder, locked by Windows or macOS for your login.</td></tr>
         <tr><td>Which tips you closed</td><td>In the window's own storage, in the same folder.</td></tr>
         <tr><td>OCR language data</td><td>Copied from the app to ${p.ocrData ? path(p.ocrData) : 'a temporary folder'}. Language data only, no documents.</td></tr>
-      </tbody></table>
-      <h3>Where you choose</h3>
+      </tbody></table></details>
+      <details class="more"><summary>Where you choose</summary>
       <ul>
         <li><b>Your documents</b> are only read: never changed, moved or copied.</li>
         <li><b>Cloaked copies</b> and their report are plain text in the folder you export to. They hold tags, not real details, and are not encrypted: they are meant to go to the AI tool.</li>
         <li><b>Restored drafts</b> that you save hold the real details again, and are <b>not encrypted</b>. Keep them with the matter's other documents.</li>
         <li><b>Support files</b> are saved where you choose and never sent by Cloak.</li>
-      </ul>
-      <h3>What Cloak cannot protect</h3>
+      </ul></details>
+      <details class="more"><summary>What Cloak cannot protect</summary>
       <ul>
         <li>While a matter is open, its key is in this computer's memory.</li>
         <li>Anyone who gets a copy of ${code('matter.cloakkey')} can try passwords against it for as long as they like. A long password is what protects it.</li>
         <li>A new password or recovery code (Matter settings) locks the old one out of the key in the matter folder, not out of older copies. Someone who kept a copy of the key file and knows the old password or code can still open that copy.</li>
         <li>If both the password and the recovery code are lost, nobody can open the key. There is no back door.</li>
         <li>Once you paste cloaked text into an AI tool, that tool's own terms apply.</li>
-      </ul>`;
+      </ul></details>`;
   }
 
   function helpAbout(a) {
@@ -1306,7 +1460,7 @@
       </tbody></table>
       <h3>Save a support file</h3>
       <p>If something is not working, save a support file and send it to your supplier yourself. Cloak never sends it anywhere.</p>
-      <p class="small">It holds the version, the operating system, a self-test (does the OCR engine start, does the open matter's key open) and the open matter's log, which records actions, counts and the names of the people who worked on the matter, but no client details. As a second guard, anything in it that matches a value in the matter key is replaced by its tag. ${a.matterOpen ? 'The open matter\'s log will be included.' : 'No matter is open, so no matter log will be included. If the problem is with one matter, open it first.'}</p>
+      ${whatIs(`It holds the version, the operating system, a self-test (does the OCR engine start, does the open matter's key open) and the open matter's log, which records actions, counts and the names of the people who worked on the matter, but no client details. As a second guard, anything in it that matches a value in the matter key is replaced by its tag. ${a.matterOpen ? 'The open matter\'s log will be included.' : 'No matter is open, so no matter log will be included. If the problem is with one matter, open it first.'}`, 'What is in the support file?')}
       <button class="btn primary" id="save-support" type="button">${icon('save', 'md')}Save a support file…</button>
       <div id="support-result"></div>`;
   }
@@ -1340,7 +1494,7 @@
     closeHelp?.();
     if (!state.info?.fullName) return nameScreen();
     if (state.matter) {
-      const yes = await confirmDialog({ title: 'Go to the home screen?', small: true, body: 'This closes the matter. Everything you decided is saved in it. Cloaked copies you have not exported are not kept: to export them later, open the matter and cloak the folder again.' + (draftAtRisk() ? ` ${DRAFT_NOT_KEPT}` : ''), notes: [{ icon: 'check', html: '<b>Saved:</b> everything you decided, in the matter.' }, ...(state.review && !state.exported ? [{ icon: 'out', html: `<b>Not exported yet:</b> ${plural(state.review.files.filter((f) => f.willExport).length, 'cloaked copy', 'cloaked copies')}. They are not kept.` }] : [])], no: 'Stay in the matter', yes: 'Close the matter' });
+      const yes = await confirmDialog({ title: 'Go to the home screen?', small: true, body: 'This closes the matter.' + (draftAtRisk() ? ` ${DRAFT_NOT_KEPT}` : ''), notes: [{ icon: 'check', html: '<b>Saved:</b> everything you decided, in the matter.' }, ...(state.review && !state.exported ? [{ icon: 'out', html: `<b>Not exported yet:</b> ${plural(state.review.files.filter((f) => f.willExport).length, 'cloaked copy', 'cloaked copies')}. They are not kept.` }] : [])], no: 'Stay in the matter', yes: 'Close the matter' });
       if (!yes) return;
       if (pending) return;
       await call('closeMatter').catch(() => {});
@@ -1387,27 +1541,39 @@
     licenceBar(v);
     const ending = v?.licensed && v.daysLeft <= 30;
     const ends = ending ? ` <span class="chip manual">${v.daysLeft ? `in ${plural(v.daysLeft, 'day', 'days')}` : 'today'}</span>` : '';
-    show(`<div class="narrow">
+    const licensed = !!v?.licensed;
+    const showForm = !licensed || ending;
+    const form = `<div class="field"><label for="licence-text">Licence text</label><textarea id="licence-text" rows="4" class="mono" autocomplete="off" spellcheck="false" placeholder="-----BEGIN CLOAK LICENCE-----"></textarea></div>
+        <div class="row"><button class="btn" id="licence-file" type="button">Choose the licence file…</button><span class="small muted">Checked on this computer. Nothing is sent anywhere.</span></div>`;
+    show(`<div class="narrow has-finish">
+      <div class="stage-body">
+      <p class="where"><b>Licence.</b> <span class="then">${licensed ? (ending ? 'It ends soon: add a new one.' : 'Nothing to do.') : 'Optional: add your licence.'}</span></p>
       <h1>Licence</h1>
       ${error ? message(error) : ''}${note ? message(note, 'ok') : ''}
-      ${ending ? `<div class="msg warn" role="status" id="licence-ending"><b>This licence ends ${v.daysLeft ? `in ${plural(v.daysLeft, 'day', 'days')}` : 'today'}.</b> Ask your supplier for a new licence, then paste it below. Cloak keeps working until the end date. After that it is an evaluation copy: cloaked copies can be exported only from test matters, and restoring drafts keeps working.</div>` : ''}
+      ${ending ? `<div class="msg warn" role="status" id="licence-ending"><b>This licence ends ${v.daysLeft ? `in ${plural(v.daysLeft, 'day', 'days')}` : 'today'}.</b> Ask your supplier for a new one, then paste it below. Cloak keeps working until the end date.</div>` : ''}
       ${v?.developmentKey ? message('This copy of Cloak was built for testing. It has the development licence key, so no licence will work in it. Ask your supplier for the copy built for sale.', 'warn') : ''}
-      <div class="card" id="licence-status">${v?.licensed ? `
-        <h2>Licensed to ${esc(v.firm)}</h2>
+      <div class="card result ${licensed ? 'is-pass' : 'is-todo'}" id="licence-status">${licensed ? `
+        <h2 class="result-line">Licensed to ${esc(v.firm)}</h2>
         ${factList([['Licence ID', `<b class="ink">${esc(v.id)}</b>`], ['Seats', `<b class="ink">${esc(v.seats)}</b> <span class="muted">(for your records: Cloak does not count or limit seats)</span>`], ['Issued', esc(v.issued)], ['Ends', `<b class="ink">${esc(v.expires)}</b>${ends}`]])}
         <p class="small muted">${v.where === 'computer' ? 'Installed for everyone on this computer.' : 'Kept in your own user folder on this computer.'} It was checked on this computer. Nothing is sent anywhere.</p>`
-    : `<h2>Evaluation copy</h2>
+    : `<h2 class="result-line">Evaluation copy</h2>
         <p>Everything works, but cloaked copies can be exported only from matters ticked as made-up test documents. Restoring drafts always works, with or without a licence.</p>
         ${v && v.status !== 'none' ? `<div class="msg ${v.status === 'expired' ? 'bad' : 'warn'}" id="licence-problem" role="status">${esc(v.reason)}</div>` : ''}`}
       </div>
-      <div class="card">
-        <h2>${v?.licensed ? 'Replace the licence' : 'Add the licence'}</h2>
-        <p class="sub">Paste the licence text, from BEGIN CLOAK LICENCE to END CLOAK LICENCE, or choose the licence file. It is checked on this computer. Nothing is sent anywhere.</p>
-        <div class="field"><label for="licence-text">Licence text</label><textarea id="licence-text" rows="5" class="mono" autocomplete="off" spellcheck="false" placeholder="-----BEGIN CLOAK LICENCE-----"></textarea></div>
-        <div class="row"><button class="btn primary" id="licence-use" type="button">Use this licence</button><button class="btn" id="licence-file" type="button">Choose the licence file…</button></div>
+      ${licensed && v.where === 'user' ? '<p><button class="link" id="licence-remove" type="button">Remove the licence from this computer</button></p>' : ''}
+      ${showForm ? `<h2 class="h-minor">${licensed ? 'Replace the licence' : 'Add the licence'}</h2><p class="small muted">Paste the licence text, from BEGIN CLOAK LICENCE to END CLOAK LICENCE, or choose the licence file.</p>${form}` : `<details class="more"><summary>Replace the licence</summary>${form}</details>`}
       </div>
-      <div class="row"><button class="btn" id="licence-back" type="button">Back</button>${v?.licensed && v.where === 'user' ? '<button class="link" id="licence-remove" type="button">Remove the licence from this computer</button>' : ''}</div>
+      ${actionBar(showForm ? `<span id="licence-why">${reason('Paste the licence text, or choose the file')}</span>` : '', showForm ? '<button class="btn" id="licence-back" type="button">Back</button><button class="btn primary" id="licence-use" type="button" disabled>' + icon('lock') + 'Use this licence</button>' : '<button class="btn primary" id="licence-back" type="button">Done</button><button class="btn" id="licence-use" type="button" disabled hidden>Use this licence</button>')}
     </div>`);
+    on('#licence-text', 'input', (e) => {
+      const ok = !!e.target.value.trim();
+      const b = document.getElementById('licence-use');
+      b.disabled = !ok;
+      b.querySelector('svg')?.toggleAttribute('hidden', ok);
+      b.hidden = !ok && !showForm;
+      const why = document.getElementById('licence-why');
+      if (why) why.hidden = ok;
+    });
     const install = async (text) => {
       try {
         const r = await call('installLicence', { text });
