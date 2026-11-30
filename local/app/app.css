@@ -91,6 +91,7 @@
   --scrim: rgba(17, 20, 27, 0.5);
   --focus: #2F3D99;
   --mark-tablet: #161A22; --mark-bar: #F6F4EE; --mark-trace: rgba(246, 244, 238, 0.45);
+  --logo-c: #171C2B; --logo-bar: #4A679A;
 
   --sh-1: 0 1px 0 rgba(22, 26, 34, 0.04), 0 1px 2px rgba(22, 26, 34, 0.05);
   --sh-2: 0 1px 2px rgba(22, 26, 34, 0.06), 0 10px 24px -12px rgba(22, 26, 34, 0.2);
@@ -126,6 +127,7 @@
     --scrim: rgba(3, 4, 6, 0.7);
     --focus: #AEB8F5;
     --mark-tablet: #F3EFE6; --mark-bar: #111318; --mark-trace: rgba(17, 19, 24, 0.5);
+    --logo-c: #F1E9DD; --logo-bar: #A9BFE8;
 
     --sh-1: 0 1px 0 rgba(0, 0, 0, 0.3);
     --sh-2: 0 1px 2px rgba(0, 0, 0, 0.4), 0 12px 28px -14px rgba(0, 0, 0, 0.7);
@@ -1217,3 +1219,16 @@ main > * { flex-shrink: 0; }
 .btn.primary:not(:disabled):active, .choice:not(:disabled):active { transform: translateY(1px) scale(0.99); }
 .stepper .dot { transition: background-color 0.35s ease, border-color 0.35s ease, color 0.35s ease; }
 @media (prefers-reduced-motion: reduce) { .enter, .enter .stage-body > * { animation: none; } .btn, .choice, .tab, .link, .chip, .stepper .dot { transition: none; } }
+
+
+/* ==================================================================== LOGO
+   The mark is a C with a redaction bar through it: the bar hides the detail, the C keeps it.
+   Drawn as one inline symbol (index.html, #i-logo); the colours come from --logo-c and --logo-bar. */
+.logo-c { stroke: var(--logo-c); fill: none; }
+.logo-bar { fill: var(--logo-bar); }
+.logo-mark { width: 28px; height: 28px; flex: none; display: block; }
+.logo-mark.big { width: 72px; height: 72px; margin: 0 auto var(--sp-3); }
+.wordmark { font: 640 23px/1 var(--font-serif); letter-spacing: -0.02em; color: var(--logo-c); font-variation-settings: "opsz" 28; }
+.wordmark::after { content: ''; display: inline-block; width: 0.2em; height: 0.2em; margin-left: 0.04em; border-radius: 50%; background: var(--logo-bar); }
+.brand .by { font: 500 11.5px/1 var(--font-mono); letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.brand { gap: 10px; }

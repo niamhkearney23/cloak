@@ -157,6 +157,7 @@
     state.homeSeen = true;
     show(`<div class="home welcome${settled}">
       ${tip('home')}
+      <svg class="logo-mark big reveal r1" aria-hidden="true" focusable="false"><use href="#i-logo"/></svg>
       <h1 class="reveal r1" id="h">Hi, welcome to Cloak.</h1>
       <p class="lead reveal r2">Cloak hides the names and numbers in your documents before you use an AI, and puts them back afterwards.</p>
       <div class="reveal r3"><button class="btn primary big" id="go-cloak" type="button">Choose the documents to cloak${icon('arrow', 'md')}</button></div>
@@ -401,7 +402,7 @@
     // A new code for a matter that is already open (Matter settings), rather than for a new matter.
     const replaced = !!made.replacedText;
     show(`<div class="narrow has-finish">
-      <div class="print-sheet-head"><span class="mark" aria-hidden="true"></span>cloak by Lawgistics: matter recovery code</div>
+      <div class="print-sheet-head"><svg class="logo-mark" aria-hidden="true" focusable="false"><use href="#i-logo"/></svg>Cloak by Lawgistics: matter recovery code</div>
       <div class="stage-body">
       ${replaced ? '' : `<span class="no-print">${stepLine(1, 'Set up', 'Last thing before the next part.')}</span>`}
       <h1>Write down the ${replaced ? 'new ' : ''}recovery code</h1>
