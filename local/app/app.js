@@ -437,6 +437,7 @@
     try {
       const r = await call('cloak', { folder: state.folder, options: state.options, manualSource: state.manualSource, setup: { client: state.client, others: state.others, testMatter: state.testMatter } });
       state.review = r.review;
+      state.reviewTotal = null;
       state.seconds = r.seconds;
       state.tab = r.review.unsure.length ? 'unsure' : r.review.merges.length + r.review.shortForms.length ? 'joined' : 'files';
       review();
@@ -474,25 +475,47 @@
     const joined = d.merges.length + d.shortForms.length;
     const c = d.doubleCheck || { ran: false };
     const passed = !!(d.complete && c.ran && c.passed);
+    const toDecide = d.unsure.length + joined;
+    // The one thing to do now, and which tab it is on.
+    const now = !d.complete
+      ? (d.unsure.length ? { text: `decide the ${plural(d.unsure.length, 'word', 'words')} Cloak is not sure about`, tab: 'unsure' }
+        : joined ? { text: `confirm the ${plural(joined, 'joined name', 'joined names')}`, tab: 'joined' }
+        : { text: 'finish the review', tab: null })
+      : state.exported ? { text: 'nothing more to do. Your cloaked copies are ready', tab: null, done: true }
+      : !c.ran ? { text: 'run the double check', tab: 'check' }
+      : !c.passed ? { text: `decide the ${plural(c.counts.undecided, 'finding', 'findings')} the double check found`, tab: 'check' }
+      : { text: 'export the cloaked copies', tab: null };
     const tab = (id, label, n, todo, short) => {
-      const cls = todo && typeof n === 'number' ? (n ? 'todo' : 'done') : '';
+      const cls = `${todo && typeof n === 'number' ? (n ? 'todo' : 'done') : ''}${id === now.tab ? ' next' : ''}`;
       return `<button class="tab ${cls}" type="button" role="tab" data-tab="${id}" aria-selected="${state.tab === id}">${short ? `<span class="t-full">${label}</span><span class="t-short">${short}</span>` : label}${n === '' ? '' : `<span class="n"><span>${typeof n === 'number' ? num(n) : n}</span></span>`}</button>`;
     };
     const willExport = d.files.filter((f) => f.willExport).length;
     const blocked = d.files.filter((f) => !f.willExport && f.status !== 'container').length;
-    const toDecide = d.unsure.length + joined;
     const [at, count] = !d.complete ? [3, toDecide ? `${toDecide} to decide` : ''] : state.exported ? [6, ''] : passed ? [5, ''] : [4, c.ran && c.counts.undecided ? `${c.counts.undecided} to decide` : ''];
+    if (state.reviewTotal == null || toDecide > state.reviewTotal) state.reviewTotal = toDecide;
+    const needCheck = d.files.filter((f) => f.status === 'manual' && !f.checkedBy).length;
     const meta = [`${icon('file')}${plural(d.files.length, 'file', 'files')} read in ${state.seconds.toFixed(1)} seconds`];
     if (d.source && d.source.label) meta.push(`${icon('cloud')}Source: ${esc(d.source.kind)}${d.source.workspace_path ? `, workspace path ${esc(d.source.workspace_path)}` : ''}, read only`);
     meta.push(state.exported ? `${icon('out')}Exported` : `${icon('out')}Nothing has been exported`);
+    const REVIEW_HEAD = {
+      3: ['Check the result', stepLine(3, 'Review', 'After this: the double check.')],
+      4: [c.ran ? 'Decide what the double check found' : 'Run the double check', stepLine(4, 'Double check', 'After this: export.')],
+      5: ['Export the cloaked copies', stepLine(5, 'Export', 'After this: use your AI, then Restore a draft.')],
+      6: ['Your cloaked copies are ready', '<p class="where"><b>All 5 steps are done.</b> <span class="then">Next: use the cloaked copies with your AI, then Restore a draft.</span></p>'],
+    }[at];
+    const nowLine = `<b>${now.done ? 'Done' : 'Now'}:</b> ${esc(now.text)}.${now.tab && now.tab !== state.tab ? ` <button class="link" type="button" data-blocker-tab="${now.tab}">Open it</button>` : ''}${needCheck && !now.done ? ` <span class="nowsub">${plural(needCheck, 'file needs', 'files need')} a manual check (<button class="link" type="button" data-blocker-tab="files">see</button>); unchecked files are held back.</span>` : ''}`;
+    const total = Math.max(state.reviewTotal || 0, toDecide);
+    const decidedN = total - toDecide;
+    const prog = !d.complete && total ? `<div class="reviewprog"><progress value="${decidedN}" max="${total}" aria-label="Decided so far"></progress><span class="num" id="review-progress">${num(decidedN)} of ${num(total)} decided</span></div>` : '';
     show(`<div class="wide has-finish">
-      ${pageHead('Review', stepper(at, count), meta)}
+      ${pageHead(REVIEW_HEAD[0], stepper(at, count), meta, { where: REVIEW_HEAD[1], lead: nowLine })}
+      ${prog}
       ${screenNote('review')}
       ${error ? message(error) : ''}${notice ? message(notice, 'warn') : ''}
       <div class="card slim">
         <div class="addbar"><label for="add-text">Add a word or name the tool missed</label><input type="text" id="add-text" placeholder="Type it exactly as it appears" autocomplete="off">
           <select id="add-kind" aria-label="What it is"><option value="PERSON">A person</option><option value="COMPANY">A company</option><option value="OTHER">Something else</option></select>
-          <button class="btn primary" id="add-go" type="button">Hide it in every file</button></div>
+          <button class="btn" id="add-go" type="button">Hide it in every file</button></div>
       </div>
       <div class="tabs" role="tablist">
         ${tab('unsure', 'Not sure', d.unsure.length, true)}${tab('joined', 'Joined names', joined, true)}${tab('terms', 'Everything replaced', d.terms.length, false, 'Replaced')}${d.facts?.length ? tab('facts', 'Hidden facts', d.facts.length, false, 'Facts') : ''}${tab('chrono', 'Chronology', state.chrono ? state.chrono.dated : '')}${tab('files', 'Files', d.files.length)}${tab('check', 'Double check', d.doubleCheck?.ran ? d.doubleCheck.counts.undecided : '', true)}
@@ -529,20 +552,23 @@
     on('#export', 'click', doExport('all'));
     on('#export-chrono', 'click', doExport('chronology'));
     on('#run-check', 'click', () => { state.tab = 'check'; runCheck(); });
+    on('#finish-home', 'click', () => goHome());
     ({ unsure: panelUnsure, joined: panelJoined, terms: panelTerms, facts: panelFacts, chrono: panelChronology, files: panelFiles, check: panelCheck })[state.tab]();
   }
 
-  // The finish bar, always at the foot: what is left, what will leave the computer, and the next step. Blockers are buttons that jump to the work.
+  // The finish bar, always at the foot: what is left, what will leave the computer, and the one next step in the dark button.
   function finishBar(d, willExport, blocked) {
     const leaves = `<div class="leaves"><span>On export</span><b>${plural(willExport, 'file leaves', 'files leave')}</b>${blocked ? `<span>${blocked} held back</span>` : ''}</div>`;
     if (!d.complete) {
       const list = blockerList(d);
       const buttons = list.map((b) => `<button class="blocker" type="button" data-blocker-tab="${b.tab}" aria-label="${esc(b.aria)}"><b>${num(b.n)}</b> ${b.label}</button>`).join('');
       const more = list.length > 1 ? `<button class="blocker more" type="button" data-blocker-tab="${list[0].tab}" aria-label="${list.length - 1} more things to finish. Open the first."><b>+${list.length - 1}</b> more</button>` : '';
+      const n = d.unsure.length + d.merges.length + d.shortForms.length;
+      const label = !list.length ? 'Finish review' : d.unsure.length && n === d.unsure.length ? `Decide ${n} more ${n === 1 ? 'word' : 'words'}` : !d.unsure.length ? `Confirm ${n} more ${n === 1 ? 'joined name' : 'joined names'}` : `Decide ${n} more ${n === 1 ? 'thing' : 'things'}`;
       return `<div class="finish ${list.length ? 'is-blocked' : 'is-ready'}${list.length > 2 ? ' many' : ''}">
         <div class="finish-note" id="finish-note">${list.length ? `<span class="finish-lead">Before you can finish</span><div class="blockers">${buttons}${more}</div>` : `<span class="finish-lead">Everything is decided</span><span>${plural(willExport, 'file', 'files')} will be exported${blocked ? ` and ${blocked} held back` : ''}.</span>`}</div>
         ${leaves}
-        <div class="row"><button class="btn primary" id="finish" type="button" ${list.length ? 'disabled' : ''}>${list.length ? icon('lock') : ''}Finish review</button></div></div>`;
+        <div class="row"><button class="btn primary" id="finish" type="button" ${list.length ? 'disabled' : ''}>${list.length ? icon('lock') : ''}${label}</button></div></div>`;
     }
     const c = d.doubleCheck || { ran: false };
     const passed = c.ran && c.passed;
@@ -550,16 +576,25 @@
     const note = !c.ran ? '<span class="long" id="check-state">Next: the double check. It also runs when you export.</span>'
       : passed ? `<span class="chip cloaked" id="check-state">Double check passed</span><span class="long">${esc(c.whenText)}.${c.counts.places ? ` ${plural(c.counts.places, 'finding', 'findings')} marked fine by a person.` : ' Nothing left to decide.'}${c.hidden ? ` ${plural(c.hidden, 'finding', 'findings')} hidden during the check.` : ''}</span>`
         : `<span class="long" id="check-state">Double check: ${c.counts.undecided} to decide.</span>`;
+    // The export buttons: the dark one only when export is the next step.
+    const dis = undecided ? ' disabled' : '';
+    const primaryExport = passed && !state.exported;
     const exporting = state.chrono?.confirmed
-      ? `<button class="btn ${passed ? 'primary' : ''}" id="export-chrono" type="button">${icon('out')}<span class="c-full">Export the chronology only (recommended)</span><span class="c-short">Chronology only</span></button><button class="btn" id="export" type="button"><span class="c-full">Export all files…</span><span class="c-short">All files…</span></button>`
-      : `<button class="btn ${passed ? 'primary' : ''}" id="export" type="button">${icon('out')}<span class="c-full">Export cloaked copies…</span><span class="c-short">Export…</span></button>`;
+      ? `<button class="btn" id="export" type="button"${dis}><span class="c-full">Export all files…</span><span class="c-short">All files…</span></button><button class="btn ${primaryExport ? 'primary' : ''}" id="export-chrono" type="button"${dis}>${icon('out')}<span class="c-full">Export the chronology only (recommended)</span><span class="c-short">Chronology only</span></button>`
+      : `<button class="btn ${primaryExport ? 'primary' : ''}" id="export" type="button"${dis}>${icon('out')}<span class="c-full">${state.exported ? 'Export again…' : 'Export cloaked copies…'}</span><span class="c-short">Export…</span></button>`;
     const lead = state.exported ? 'Exported' : undecided ? 'Export waits' : 'Review finished';
     const by = state.exported || undecided || passed ? '' : `<span class="long">by ${esc(d.complete.by)} on ${esc(d.complete.whenText)}.</span>`;
     const blockersHtml = undecided ? `<div class="blockers"><button class="blocker" type="button" data-blocker-tab="check" aria-label="${plural(undecided, 'finding', 'findings')} in ${plural(c.counts.filesFailing, 'file', 'files')} to decide"><b>${undecided}</b> ${undecided === 1 ? 'finding' : 'findings'} in ${plural(c.counts.filesFailing, 'file', 'files')}</button></div>` : '';
+    const again = `<button class="btn" id="run-check" type="button" ${state.checking ? 'disabled' : ''}>${c.ran ? 'Run the double check again' : 'Run the double check'}</button>`;
+    let buttons;
+    if (state.exported) buttons = `${again}${exporting}<button class="btn primary" id="finish-home" type="button">Finish and go Home</button>`;
+    else if (!c.ran) buttons = `${exporting}<button class="btn primary" id="run-check" type="button" ${state.checking ? 'disabled' : ''}>Run the double check</button>`;
+    else if (undecided) buttons = `${again}${exporting}${state.tab === 'check' ? `<button class="btn primary" id="decide-findings" type="button" disabled>${icon('lock')}Decide ${undecided} more ${undecided === 1 ? 'finding' : 'findings'}</button>` : `<button class="btn primary" id="decide-findings" type="button" data-blocker-tab="check">Decide ${undecided} ${undecided === 1 ? 'finding' : 'findings'}</button>`}`;
+    else buttons = `${again}${exporting}`;
     return `<div class="finish ${state.exported ? 'is-exported' : undecided ? 'is-blocked' : passed ? 'is-ready' : 'is-done'}">
       <div class="finish-note" id="finish-note"><span class="finish-lead">${lead}</span>${by}${note}${blockersHtml}</div>
       ${leaves}
-      <div class="row"><button class="btn ${passed ? '' : 'primary'}" id="run-check" type="button" ${state.checking ? 'disabled' : ''}>${c.ran ? 'Run the double check again' : 'Run the double check'}</button>${exporting}</div></div>`;
+      <div class="row">${buttons}</div></div>`;
   }
 
   function panel(html) { document.getElementById('panel').innerHTML = html; }
@@ -578,7 +613,7 @@
     const d = state.review;
     if (!d.unsure.length) return panel(empty('check', 'Nothing left to decide', 'Nothing left that the tool is unsure about.'));
     panel(`<div class="decide">
-      <div class="decide-head"><span><b>${plural(d.unsure.length, 'word', 'words')}</b> to decide. Your answer applies to every file and is remembered for this matter.</span></div>
+      <div class="decide-head"><span><b>${plural(d.unsure.length, 'word', 'words')}</b> to decide. Each answer applies to every file.</span></div>
       ${d.unsure.map((u, i) => `<div class="decide-row"><div class="what"><div class="word"><b>${escL(u.text)}</b>${scriptChip(u.text)}</div>
         ${u.examples.slice(0, 1).map((x) => `<div class="example">${excerpt(x, u.text)}</div>`).join('')}
         <div class="meta">${u.where ? `<span class="where">${escL(u.where)}${u.files > 1 ? ` and ${u.files - 1} more` : ''}</span>` : ''}<span><b>${num(u.places)}</b> ${u.places === 1 ? 'place' : 'places'} in <b>${num(u.files)}</b> ${u.files === 1 ? 'file' : 'files'}</span></div></div>
@@ -598,16 +633,16 @@
     const grouped = new Set([...groups].filter(([, list]) => list.length >= 2).map(([into]) => into));
     const single = d.merges.filter((m) => !(m.onlyPunctuation && grouped.has(m.into)));
     const acts = (yes, no) => `<td class="act"><div class="row tight">${yes}${no}</div></td>`;
-    panel(`<p class="muted small mb-3 panel-intro">The tool gave these the same tag because they look like the same person or company. Confirm each one, or split it off.</p>
+    panel(`<p class="muted small mb-3 panel-intro">These got the same tag because they look alike. Confirm each one, or split it off.</p>
       ${[...grouped].map((into) => { const list = groups.get(into); return `<div class="card group-card"><div class="row between"><div><b>${plural(list.length, 'variant', 'variants')} of ${escL(list[0].intoValue)}</b> ${tagHtml(into)}
         <div class="small muted mt-2 gc-sub">These differ only in punctuation or spacing:</div>
         <div class="taglist mt-2">${list.map((m) => `<span class="chip kind">${escL(m.value)}</span>`).join('')}</div></div>
-        <button class="btn small primary" data-group="${esc(into)}" type="button">Confirm all ${list.length} in this group</button></div></div>`; }).join('')}
+        <button class="btn small suggest" data-group="${esc(into)}" type="button">Confirm all ${list.length} in this group</button></div></div>`; }).join('')}
       ${single.length || d.shortForms.length ? `<table class="joined-table"><thead><tr><th>This</th><th>was joined to</th><th>Why</th><th></th></tr></thead><tbody>
       ${single.map((m) => `<tr><td><b>${escL(m.value)}</b><br>${tagHtml(m.tag)}</td><td>${escL(m.intoValue)}<br>${tagHtml(m.into)}</td><td class="small why">${esc(m.reason)}</td>
-        ${acts(`<button class="btn small primary" data-same="${esc(m.tag)}" type="button">Same</button>`, `<button class="btn small" data-split="${esc(m.tag)}" type="button">Different: split</button>`)}</tr>`).join('')}
+        ${acts(`<button class="btn small suggest" data-same="${esc(m.tag)}" type="button">Same</button>`, `<button class="btn small" data-split="${esc(m.tag)}" type="button">Different: split</button>`)}</tr>`).join('')}
       ${d.shortForms.map((a, i) => `<tr><td><b>${escL(a.value)}</b><br>${tagHtml(a.tag)}</td><td>${escL(a.belongsToValue)}<br>${tagHtml(a.belongsTo)}</td><td class="small why">This short form could also mean ${escL(a.alsoValue)}.</td>
-        ${acts(`<button class="btn small primary" data-short-ok="${i}" type="button">That's right</button>`, `<button class="btn small" data-short-split="${i}" type="button">Give it its own tag</button>`)}</tr>`).join('')}
+        ${acts(`<button class="btn small suggest" data-short-ok="${i}" type="button">That's right</button>`, `<button class="btn small" data-short-split="${i}" type="button">Give it its own tag</button>`)}</tr>`).join('')}
       </tbody></table>` : ''}`);
     on('[data-group]', 'click', (e) => act({ type: 'confirmGroup', into: e.currentTarget.dataset.group }));
     on('[data-same]', 'click', (e) => act({ type: 'confirmMerge', tag: e.currentTarget.dataset.same }));
@@ -690,7 +725,7 @@
       <td>${escL(f.name)}${f.inside ? `<span class="reason">${esc(f.inside)}</span>` : ''}${f.reasons.map((r) => `<span class="reason">${esc(r)}</span>`).join('')}</td>
       <td class="nowrap res"><span class="chip ${f.status}">${STATUS[f.status] || esc(f.status)}</span>${f.nonLatinShowing ? `<div class="mt-2"><span class="chip manual">${f.nonLatinShowing} non-Latin character${f.nonLatinShowing === 1 ? '' : 's'} showing</span></div>` : ''}${f.nonLatinHidden ? '<div class="mt-2"><span class="chip cloaked">Non-Latin text hidden</span></div>' : ''}${f.checkedBy ? `<span class="reason">Checked by ${esc(f.checkedBy.by)}<br>${esc(f.checkedBy.whenText)}</span>` : ''}</td>
       <td class="small nowrap read">${f.found ? `<span class="rd">${f.read} of ${f.found} ${esc(f.unit)}</span>` : ''}${f.characters ? `<span class="rd">${f.characters.toLocaleString()} characters</span>` : ''}${f.ocr.length ? `<span class="rd"><span class="chip ocr">OCR</span> ${esc(f.ocr.join(', '))}</span>` : ''}${f.fromCache ? '<span class="rd muted">not re-read (unchanged)</span>' : ''}</td>
-      <td>${f.nonLatinShowing ? `<div class="row tight"><button class="btn small primary" data-hide-nl="${f.number}" type="button">Hide all non-Latin text</button>` : ''}${f.status === 'manual' && !f.checkedBy ? `<button class="btn small ${f.nonLatinShowing ? '' : 'primary'}" data-check="${f.number}" type="button">Check this file…</button>` : f.status === 'cloaked' || f.checkedBy ? `<button class="btn small" data-view="${f.number}" type="button">View cloaked text</button>` : ''}${f.nonLatinShowing ? '</div>' : ''}</td></tr>`;
+      <td>${f.nonLatinShowing ? `<div class="row tight"><button class="btn small suggest" data-hide-nl="${f.number}" type="button">Hide all non-Latin text</button>` : ''}${f.status === 'manual' && !f.checkedBy ? `<button class="btn small ${f.nonLatinShowing ? '' : 'suggest'}" data-check="${f.number}" type="button">Check this file…</button>` : f.status === 'cloaked' || f.checkedBy ? `<button class="btn small" data-view="${f.number}" type="button">View cloaked text</button>` : ''}${f.nonLatinShowing ? '</div>' : ''}</td></tr>`;
     panel(`<div class="tablebar"><label class="vh" for="filesearch">Find a file</label><input type="search" id="filesearch" placeholder="Find a file by name" value="${esc(state.fileSearch)}" autocomplete="off"><div class="filters" role="group" aria-label="Show">${FILE_FILTERS.map(([id, label, test]) => `<button class="filter" type="button" data-file-filter="${id}" aria-pressed="${filter[0] === id}">${label}<b>${num(d.files.filter(test).length)}</b></button>`).join('')}</div></div>
       ${list.length ? `<table class="files-table"><thead><tr><th class="num">#</th><th>File</th><th>Result</th><th>Read</th><th></th></tr></thead><tbody>${list.map(row).join('')}</tbody></table>`
         : empty('search', q ? `No file matches “${state.fileSearch}”` : 'No files here', q ? `Try part of the file name, or clear the filter to see all ${num(d.files.length)} files.` : 'No file is in this group.', '<button class="btn small mt-2" id="clear-files" type="button">Clear the search</button>')}
@@ -751,7 +786,7 @@
 
   async function panelFacts() {
     const d = state.review;
-    panel(`<p class="muted small mb-3 panel-intro">These dates, amounts, reference numbers, places and titles are hidden because this matter is Strict. They are kept apart from the names. Show one only if a draft needs it: the matter records who did it and when.</p>
+    panel(`<p class="muted small mb-3 panel-intro">Hidden because this matter is Strict. Show one only if a draft needs it; the matter records who did it.</p>
       <table><thead><tr><th>Tag</th><th>What</th><th>As written</th><th class="num">Where</th><th></th></tr></thead><tbody>${d.facts.map((r, i) => `<tr>
         <td class="nowrap">${tagHtml(r.tag)}</td><td>${esc(KIND_WORDS[r.kind] || r.kind)}</td>
         <td>${r.forms.map((f) => `${escL(f.surface)} <span class="muted small">${plural(f.count, 'place', 'places')}</span>`).join('<br>')}</td>

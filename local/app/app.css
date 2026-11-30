@@ -1131,6 +1131,18 @@ progress.thin { height: 4px; }
 .inline-more { font-size: var(--fs-small); }
 .inline-more summary { cursor: pointer; color: var(--accent); }
 .stage-body > .grid-2 { margin-top: var(--sp-3); }
+/* Review: the next thing to do, how far along, and which tab is next. */
+.pagehead .leadline { color: var(--ink); font-weight: 450; }
+.pagehead .leadline .nowsub { display: block; margin-top: 2px; font-size: var(--fs-small); color: var(--muted); font-weight: 400; }
+.reviewprog { display: flex; align-items: center; gap: var(--sp-3); margin: 0 0 var(--sp-3); }
+.reviewprog progress { flex: 1; height: 8px; }
+.reviewprog .num { font-size: var(--fs-small); color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tab.next { color: var(--ink); font-weight: 650; background: var(--warn-soft); }
+.tab.next .n { background: var(--warn); color: var(--sheet); box-shadow: none; }
+.tab.next::before { content: 'Next'; position: absolute; top: -9px; left: 10px; padding: 0 6px; border-radius: 4px; background: var(--ink); color: var(--on-ink); font-size: 10.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; line-height: 15px; }
+.tabs:has(.tab.next) { padding-top: 10px; }
+.finish .btn.primary { min-height: 42px; }
+@media (max-height: 700px) { .tab.next::before { display: none; } .tabs:has(.tab.next) { padding-top: 0; } .reviewprog { margin-bottom: var(--sp-2); } .finish .btn.primary { min-height: 36px; } }
 @media (max-height: 700px) {
   .where { font-size: var(--fs-micro); }
   .leadline { font-size: 15px; margin-top: 2px; }
