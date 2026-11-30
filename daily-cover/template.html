@@ -5,30 +5,29 @@
     <meta name="viewport" content="width={{W}}, height={{H}}" />
     <script src="vendor/gsap.min.js"></script>
     <style>
+      /* Type and colour follow the MTP site (maeve-hyde/mtp): EB Garamond for
+         everything large, always upright; Instrument Sans for everything read;
+         ivory page, ink words, stone rules, dark navy for small details only. */
       @font-face {
-        font-family: "Instrument Serif";
-        src: url("fonts/InstrumentSerif-400.woff2") format("woff2");
-        font-weight: 400;
-        font-style: normal;
-      }
-      @font-face {
-        font-family: "Instrument Serif";
-        src: url("fonts/InstrumentSerif-400-italic.woff2") format("woff2");
-        font-weight: 400;
-        font-style: italic;
-      }
-      @font-face {
-        font-family: "Inter";
-        src: url("fonts/Inter-400.woff2") format("woff2");
+        font-family: "EB Garamond";
+        src: url("fonts/EBGaramond-var.woff2") format("woff2");
         font-weight: 400 500;
         font-style: normal;
       }
+      @font-face {
+        font-family: "Instrument Sans";
+        src: url("fonts/InstrumentSans-var.woff2") format("woff2");
+        font-weight: 400 600;
+        font-style: normal;
+      }
       :root {
-        --cream: #f4f2ec;
-        --ink: #1c1c1c;
-        --muted: #6b6b66;
-        --navy: #2b4a8c;
-        --rule: rgba(28, 28, 28, 0.22);
+        --ivory: #f3efe7;
+        --ink: #141210;
+        --grey: #706a63;
+        --navy: #070e1d;
+        --rule: rgb(20 18 16 / 0.2);
+        --serif: "EB Garamond", Georgia, serif;
+        --sans: "Instrument Sans", Arial, sans-serif;
       }
       * {
         box-sizing: border-box;
@@ -36,160 +35,172 @@
       html,
       body {
         margin: 0;
-        background: var(--cream);
+        background: var(--ivory);
       }
       #root {
         position: relative;
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: var(--cream);
+        background: var(--ivory);
         color: var(--ink);
-        font-family: "Instrument Serif", Georgia, serif;
+        font-family: var(--sans);
+      }
+      /* the faintest paper grain, as on the MTP site */
+      #root::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.35;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0.3 0.3 0.3 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
       }
       .clip {
         position: absolute;
         inset: 0;
       }
-      /* Safe band: everything sits between TOP and BOTTOM, which keeps it inside the
-         profile-grid crop (3:4 for 9:16 covers) and clear of the Reels interface. */
-      .wordmark {
+      .label {
+        font-family: var(--sans);
+        font-weight: 600;
+        font-size: 19px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--grey);
+      }
+      /* Safe band: everything sits between TOP and BOTTOM, inside the
+         profile-grid crop and clear of the Reels interface. */
+      .masthead {
         position: absolute;
         top: {{TOP}}px;
         left: 80px;
-        font-size: 30px;
-      }
-      .series {
-        position: absolute;
-        top: {{TOP}}px;
         right: 80px;
-        font-family: "Inter", sans-serif;
-        font-size: 22px;
-        letter-spacing: 0.02em;
-        color: var(--muted);
-        line-height: 41px;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--rule);
       }
-      .handle,
-      .issue {
+      .wordmark {
+        font-family: var(--serif);
+        font-size: 36px;
+        letter-spacing: -0.017em;
+      }
+      .footer {
         position: absolute;
         bottom: {{BOTTOM}}px;
-        font-family: "Inter", sans-serif;
-        font-size: 22px;
-        letter-spacing: 0.02em;
-        color: var(--muted);
+        left: 80px;
+        right: 80px;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding-top: 22px;
+        border-top: 1px solid var(--rule);
       }
       .handle {
-        right: 80px;
-      }
-      .issue {
-        left: 80px;
+        font-family: var(--sans);
+        font-size: 22px;
+        color: var(--grey);
       }
       .inner {
         position: absolute;
         left: 80px;
         right: 80px;
-        top: {{TOP}}px;
-        bottom: {{BOTTOM}}px;
+        top: calc({{TOP}}px + 80px);
+        bottom: calc({{BOTTOM}}px + 80px);
         display: flex;
         flex-direction: column;
         justify-content: center;
       }
       .date {
         display: flex;
-        align-items: baseline;
-        gap: 22px;
-        padding-bottom: 26px;
-        border-bottom: 1px solid var(--rule);
-        margin-bottom: 56px;
+        align-items: flex-end;
+        gap: 26px;
+        margin-bottom: 52px;
       }
       .date .day {
-        font-size: 150px;
-        line-height: 0.8;
-        color: var(--navy);
+        font-family: var(--serif);
+        font-size: 168px;
+        line-height: 0.78;
+        letter-spacing: -0.02em;
       }
       .date .rest {
         display: flex;
         flex-direction: column;
-        gap: 10px;
+        gap: 12px;
+        padding-bottom: 6px;
       }
       .date .month {
-        font-size: 46px;
+        font-family: var(--serif);
+        font-size: 44px;
         line-height: 1;
-      }
-      .date .weekday {
-        font-family: "Inter", sans-serif;
-        font-size: 22px;
-        letter-spacing: 0.02em;
-        color: var(--muted);
+        letter-spacing: -0.01em;
       }
       .hl {
+        font-family: var(--serif);
+        font-weight: 400;
         font-size: {{HL_SIZE}}px;
-        line-height: 1.05;
-        letter-spacing: -0.01em;
+        line-height: 0.98;
+        letter-spacing: -0.02em;
         max-width: 920px;
       }
       .hl .line {
         display: block;
-        text-wrap: balance; /* even line lengths, no one-word orphans */
+        text-wrap: balance;
       }
       .ul {
-        position: relative;
-        display: inline;
-        background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 20' preserveAspectRatio='none'><path d='M4 12 C 90 6, 200 16, 396 9' fill='none' stroke='%232b4a8c' stroke-width='9' stroke-linecap='round'/></svg>");
-        background-repeat: no-repeat;
-        background-position: 0 100%;
-        background-size: 100% 0.2em;
-        padding-bottom: 0.12em;
-        -webkit-box-decoration-break: clone;
-        box-decoration-break: clone;
+        text-decoration: underline;
+        text-decoration-color: var(--navy);
+        text-decoration-thickness: 0.045em;
+        text-underline-offset: 0.12em;
       }
       .case {
-        margin-top: 64px;
-        padding-top: 26px;
+        margin-top: 60px;
+        padding-top: 24px;
         border-top: 1px solid var(--rule);
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 14px;
       }
       .case .court {
-        font-family: "Inter", sans-serif;
-        font-size: 22px;
-        letter-spacing: 0.02em;
         color: var(--navy);
       }
       .case .name {
-        font-size: 36px;
-        line-height: 1.15;
-        font-style: italic;
+        font-family: var(--serif);
+        font-size: 38px;
+        line-height: 1.12;
+        letter-spacing: -0.01em;
         text-wrap: balance;
       }
       .case .cite {
-        font-family: "Inter", sans-serif;
+        font-family: var(--sans);
         font-size: 22px;
-        letter-spacing: 0.02em;
-        color: var(--muted);
+        color: var(--grey);
       }
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="cover" data-start="0" data-duration="1" data-width="{{W}}" data-height="{{H}}">
       <div id="page" class="clip" data-start="0" data-duration="1" data-track-index="1">
-        <div class="wordmark">Lawgistics.</div>
-        <div class="series">Daily Court Update</div>
+        <div class="masthead">
+          <span class="wordmark">Lawgistics.</span>
+          <span class="label">Daily Court Update</span>
+        </div>
         <div class="inner">
           <div class="date">
             <span class="day">{{DAY}}</span>
-            <span class="rest"><span class="month">{{MONTH_YEAR}}</span><span class="weekday">{{WEEKDAY}}</span></span>
+            <span class="rest"><span class="month">{{MONTH_YEAR}}</span><span class="label">{{WEEKDAY}}</span></span>
           </div>
           <div class="hl">{{HEADLINE_HTML}}</div>
           <div class="case">
-            <span class="court">{{COURT}}</span>
+            <span class="label court">{{COURT}}</span>
             <span class="name">{{CASE}}</span>
             <span class="cite">{{CITATION}}</span>
           </div>
         </div>
-        <div class="issue">{{ISSUE}}</div>
-        <div class="handle">lawgistics.my</div>
+        <div class="footer">
+          <span class="label">{{ISSUE}}</span>
+          <span class="handle">lawgistics.my</span>
+        </div>
       </div>
     </div>
     <script>

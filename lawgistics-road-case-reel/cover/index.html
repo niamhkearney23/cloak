@@ -5,29 +5,28 @@
     <meta name="viewport" content="width=1080, height=1920" />
     <script src="vendor/gsap.min.js"></script>
     <style>
+      /* MTP style: EB Garamond upright for large type, Instrument Sans for the rest,
+         ivory page, ink words, dark navy for small details only. */
       @font-face {
-        font-family: "Instrument Serif";
-        src: url("fonts/InstrumentSerif-400.woff2") format("woff2");
-        font-weight: 400;
-        font-style: normal;
-      }
-      @font-face {
-        font-family: "Instrument Serif";
-        src: url("fonts/InstrumentSerif-400-italic.woff2") format("woff2");
-        font-weight: 400;
-        font-style: italic;
-      }
-      @font-face {
-        font-family: "Inter";
-        src: url("fonts/Inter-400.woff2") format("woff2");
+        font-family: "EB Garamond";
+        src: url("fonts/EBGaramond-var.woff2") format("woff2");
         font-weight: 400 500;
         font-style: normal;
       }
+      @font-face {
+        font-family: "Instrument Sans";
+        src: url("fonts/InstrumentSans-var.woff2") format("woff2");
+        font-weight: 400 600;
+        font-style: normal;
+      }
       :root {
-        --cream: #f4f2ec;
-        --ink: #1c1c1c;
-        --muted: #6b6b66;
-        --navy: #2b4a8c;
+        --ivory: #f3efe7;
+        --ink: #141210;
+        --grey: #706a63;
+        --navy: #070e1d;
+        --rule: rgb(20 18 16 / 0.2);
+        --serif: "EB Garamond", Georgia, serif;
+        --sans: "Instrument Sans", Arial, sans-serif;
       }
       * {
         box-sizing: border-box;
@@ -35,95 +34,98 @@
       html,
       body {
         margin: 0;
-        background: var(--cream);
+        background: var(--ivory);
       }
       #root {
         position: relative;
         width: 100%;
         height: 100%;
         overflow: hidden;
-        background: var(--cream);
+        background: var(--ivory);
         color: var(--ink);
-        font-family: "Instrument Serif", Georgia, serif;
+        font-family: var(--sans);
+      }
+      #root::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        opacity: 0.35;
+        background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0.3 0.3 0.3 0 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
       }
       .clip {
         position: absolute;
         inset: 0;
       }
-      /* The grid shows this cover cropped to 3:4 (y 240–1680) and, in some places, 1:1 (y 420–1500).
-         Wordmark and handle sit inside the 3:4 band; headline and photo inside the square. */
-      .wordmark {
+      .label {
+        font-weight: 600;
+        font-size: 19px;
+        letter-spacing: 0.13em;
+        text-transform: uppercase;
+        color: var(--grey);
+      }
+      /* wordmark and handle inside the 3:4 grid crop (y 240–1680);
+         headline and photo inside the square crop (y 420–1500) */
+      .masthead,
+      .footer {
         position: absolute;
-        top: 320px;
         left: 80px;
-        font-size: 30px;
-        letter-spacing: 0.01em;
+        right: 80px;
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+      }
+      .masthead {
+        top: 300px;
+        padding-bottom: 22px;
+        border-bottom: 1px solid var(--rule);
+      }
+      .footer {
+        bottom: 300px;
+        padding-top: 22px;
+        border-top: 1px solid var(--rule);
+      }
+      .wordmark {
+        font-family: var(--serif);
+        font-size: 36px;
+        letter-spacing: -0.017em;
       }
       .handle {
-        position: absolute;
-        bottom: 300px;
-        right: 80px;
-        font-family: "Inter", sans-serif;
         font-size: 22px;
-        letter-spacing: 0.02em;
-        color: var(--muted);
-      }
-      .issue {
-        position: absolute;
-        bottom: 300px;
-        left: 80px;
-        font-family: "Inter", sans-serif;
-        font-size: 22px;
-        letter-spacing: 0.02em;
-        color: var(--muted);
+        color: var(--grey);
       }
       .inner {
         position: absolute;
-        inset: 0;
-        padding: 430px 80px 430px;
+        left: 80px;
+        right: 80px;
+        top: 430px;
+        bottom: 430px;
         display: flex;
         flex-direction: column;
         justify-content: center;
       }
       .hl {
-        font-size: 104px;
-        line-height: 1.04;
-        letter-spacing: -0.01em;
-        max-width: 920px;
+        font-family: var(--serif);
+        font-weight: 400;
+        font-size: 112px;
+        line-height: 0.96;
+        letter-spacing: -0.02em;
       }
       .hl .line {
         display: block;
       }
-      .hl i {
-        font-style: italic;
-      }
-      /* loose hand-drawn underline under the key phrase */
       .ul {
-        position: relative;
-        display: inline-block;
-      }
-      .ul svg {
-        position: absolute;
-        left: -0.02em;
-        right: -0.02em;
-        bottom: -0.16em;
-        width: 104%;
-        height: 0.22em;
-        overflow: visible;
-      }
-      .ul svg path {
-        fill: none;
-        stroke: var(--navy);
-        stroke-width: 9;
-        stroke-linecap: round;
+        text-decoration: underline;
+        text-decoration-color: var(--navy);
+        text-decoration-thickness: 0.045em;
+        text-underline-offset: 0.12em;
       }
       .photo {
-        margin-top: 64px;
+        margin-top: 60px;
         width: 920px;
-        height: 500px;
+        height: 480px;
         overflow: hidden;
-        border: 1px solid rgba(28, 28, 28, 0.35);
-        background: #e3e0d8;
+        background: #e4ddd1;
       }
       .photo img {
         display: block;
@@ -131,48 +133,49 @@
         height: 100%;
         object-fit: cover;
         transform: scale(1.06);
+        filter: saturate(0.75) contrast(0.96);
       }
       .sub {
-        margin-top: 28px;
+        margin-top: 26px;
         display: flex;
         justify-content: space-between;
         align-items: baseline;
-        max-width: 920px;
-        font-size: 30px;
-        color: var(--muted);
+      }
+      .sub .court {
+        color: var(--navy);
       }
       .sub .val {
-        color: var(--navy);
+        font-family: var(--serif);
+        font-size: 34px;
+        letter-spacing: -0.01em;
       }
     </style>
   </head>
   <body>
     <div id="root" data-composition-id="cover" data-start="0" data-duration="1" data-width="1080" data-height="1920">
       <div id="page" class="clip" data-start="0" data-duration="1" data-track-index="1">
-        <div class="wordmark">Lawgistics.</div>
+        <div class="masthead">
+          <span class="wordmark">Lawgistics.</span>
+          <span class="label">High Court Update</span>
+        </div>
         <div class="inner">
           <div class="hl">
             <span class="line">A road. 58 years.</span>
-            <span class="line">
-              <span class="ul">No paperwork.
-                <svg viewBox="0 0 400 20" preserveAspectRatio="none" aria-hidden="true">
-                  <path d="M4 12 C 90 6, 200 16, 396 9" />
-                </svg>
-              </span>
-            </span>
+            <span class="line"><span class="ul">No paperwork.</span></span>
           </div>
           <div class="photo"><img src="assets/duke-highway.jpg" alt="" /></div>
           <div class="sub">
-            <span>Registered title upheld, High Court</span>
+            <span class="label court">High Court · Kuala Lumpur</span>
             <span class="val">RM4.8m damages</span>
           </div>
         </div>
-        <div class="issue">High Court Update · 02</div>
-        <div class="handle">lawgistics.my</div>
+        <div class="footer">
+          <span class="label">No. 02</span>
+          <span class="handle">lawgistics.my</span>
+        </div>
       </div>
     </div>
     <script>
-      // A still: nothing moves, but the runtime still expects one registered timeline.
       window.__timelines["cover"] = gsap.timeline({ paused: true });
     </script>
   </body>

@@ -1,8 +1,10 @@
 # Daily Court Update cover
 
-Brand-matched cover for the Lawgistics Daily Court Update: cream background,
-sentence-case serif headline, navy underline on the key phrase, `Lawgistics.`
-top left and `lawgistics.my` bottom right.
+Cover for the Lawgistics Daily Court Update, styled to match the MTP site
+(`maeve-hyde/mtp`): ivory page with a faint paper grain, EB Garamond for the
+large type and always upright, Instrument Sans for labels in small spaced
+capitals, near-black ink, and a dark navy used only for the underline and the
+court label. `Lawgistics.` sits top left and `lawgistics.my` bottom right.
 
 ## Make today's cover
 
