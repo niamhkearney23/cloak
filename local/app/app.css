@@ -1181,6 +1181,7 @@ progress.thin { height: 4px; }
    The welcome and the one-thing screens sit in the middle of the window, across and up and down.
    Headings and sentences are centred; forms and lists stay left-aligned inside the centred column. */
 main { display: flex; flex-direction: column; }
+main > * { flex-shrink: 0; }
 .home.welcome { width: 100%; margin-top: auto; margin-bottom: auto; text-align: center; }
 .welcome .lead { margin-left: auto; margin-right: auto; }
 .welcome .three { text-align: left; }
